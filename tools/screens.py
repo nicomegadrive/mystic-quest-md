@@ -79,7 +79,9 @@ def world_icons(rom):
             im = np.block([[px[b], px[b + 1]], [px[(b + 16) & 511], px[(b + 17) & 511]]])
             at[b, p] = len(ims); ims.append(im + (im > 0) * 8 * p)
         out.append((x, y, f, at[b, p], a >> 6 & 1))
-    return out, ims, pal
+    block = lambda b: np.block([[px[b], px[b + 1]], [px[(b + 16) & 511], px[(b + 17) & 511]]])
+    more = [im + 0 for im in map(block, (0x140, 0x142))]        # 01:F706 : le rocher qui roule
+    return out, ims, pal, more, [block(b) for b in (0x160, 0x162, 0x164, 0x166)]       # 07:EE65 : la lave du volcan
 
 
 def backs(rom):

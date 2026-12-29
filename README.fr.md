@@ -102,7 +102,7 @@ et le fonctionnement sur une vraie console ne sont donc pas vérifiés.
   La mention « Licensed by Nintendo » n'est pas affichée.
 - Le compagnon lance ses flèches ou ses étoiles tant qu'il en a, puis frappe à mains nues, comme dans l'original ; son icône d'arme reste alors
   affichée avec un zéro, au lieu du poing.
-- Quelques effets visuels des scènes (actions 25xx sans conséquence sur l'histoire) ne sont pas dessinés.
+- Les effets des scènes sont dessinés (séismes, éclairs, cristaux, mort des boss, lave, arbre géant…), avec les limites de la console : fondus en moins de paliers, mosaïque par carrés de 8 pixels.
 - L'armure du compagnon compte toujours. L'original l'oublie dès que le héros reçoit un objet à porter, sans doute par erreur.
 - Dans les sables mouvants de Bone Dungeon, on remonte le courant plus facilement que dans l'original.
 - Le choix des attaques du compagnon en mode AUTO est approché.

@@ -395,7 +395,8 @@ def cloud_maps(rom):
 def world(rom):
     """lieux de la carte du monde -> (C, octets, palette, palette du héros complétée, couleurs du héros)
     Chaque image prend la palette libre ou ce qui reste de celle du héros, selon ce qui l'abîme le moins."""
-    places, ims, pal = screens.world_icons(rom)
+    places, ims, pal, more_ims, lava = screens.world_icons(rom)
+    ims += more_ims
     spr = ffmq.Sprites(rom, 0)
     hero = np.concatenate([spr.hero(f, k) for f in range(4) for k in range(2)])
     hw, hlut = sprite_palette(rom, spr, [], hero)
@@ -403,6 +404,7 @@ def world(rom):
     unmd = lambda x: (x >> 1 & 7, x >> 5 & 7, x >> 9 & 7)
     fixed = {unmd(x) for x in hw[1:13] if x} | {(0, 0, 0)}
     seen = collections.Counter(p[3] for p in places)            # une ville compte plus qu'un détail vu une fois
+    for b in range(len(ims) - len(more_ims), len(ims)): seen[b] = 1
     use = [collections.Counter({int(k): int(n) * seen[b] for k, n in zip(*np.unique(im, return_counts=True)) if k}) for b, im in enumerate(ims)]
     keys = sorted({k for u in use for k in u})
     col = dict(zip(keys, map(tuple, to_md([tuple(int(v) for v in pal[k]) for k in keys], [sum(u[k] for u in use) for k in keys]))))
@@ -439,8 +441,17 @@ def world(rom):
         lut = np.zeros(64, np.uint8)
         for k in use[b]: lut[k] = at[side[b]][keep[side[b]][col[k]]]
         data += sprite_block(lut[im])
-    c = 'const u16 place_blocks = %d, places = %d;\nconst u32 *const place_gfx = (const u32 *)place_bin;\nconst PlaceData place_data[] = {\n    %s\n};\n' % (
-        len(ims), len(places), ', '.join('{ %d, %d, %d, %d, %d, %d }' % (p + (2 + side[p[3]],)) for p in places))
+    # la lave du volcan : quatre couleurs de la palette que le volcan n'emploie pas (lieu 0x2A), changées le temps de la scène
+    volcano = 25, 5
+    near = {b for x, y, f, b, h in places if side[b] == 0 and abs(x - volcano[0]) < 9 and abs(y - volcano[1]) < 7}
+    busy = {at[0][keep[0][col[k]]] for b in near for k in use[b]}
+    ink = [n for n in range(1, 16) if n not in busy][:4]
+    if len(ink) < 4: ink = [n for n in range(1, 16) if n not in {at[0][keep[0][col[k]]] for b in near for k in use[b].most_common(4)}][:4]
+    lut = np.zeros(8, np.uint8); lut[[1, 2, 3, 7]] = ink
+    for im in lava: data += sprite_block(lut[im])
+    c = 'const u8 lava_ink[4] = { ' + ', '.join(map(str, ink)) + ' };\n'
+    c += 'const u16 place_blocks = %d, places = %d;\nconst u32 *const place_gfx = (const u32 *)place_bin;\nconst PlaceData place_data[] = {\n    %s\n};\n' % (
+        len(ims) + len(lava), len(places), ', '.join('{ %d, %d, %d, %d, %d, %d }' % (p + (2 + side[p[3]],)) for p in places))
     print('lieux dessinés : %d, %d images dont %d avec les couleurs du héros' % (len(places), len(ims), sum(side)))
     return c, data, [0] + [md(x) for x in own] + [0] * (15 - len(own)), hw
 

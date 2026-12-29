@@ -152,6 +152,7 @@ static void animate(void)
         }
 }
 
+static s8 shake_x, shake_y;                     // tremblement de terre : seul le décor bouge, les personnages non
 static void camera(bool all)
 {
     cam_x = px + 8 - SCREEN_W / 2;      // toujours centrée, comme sur SNES : la carte boucle
@@ -167,8 +168,8 @@ static void camera(bool all)
     while (col0 > c) { col0--; put_column(col0); }
     while (row0 < r) { row0++; put_row(row0 + 15); }
     while (row0 > r) { row0--; put_row(row0); }
-    VDP_setHorizontalScroll(BG_A, -cam_x);
-    VDP_setVerticalScroll(BG_A, cam_y);
+    VDP_setHorizontalScroll(BG_A, -cam_x - shake_x);
+    VDP_setVerticalScroll(BG_A, cam_y + shake_y);
     scroll_back();
 }
 
@@ -225,19 +226,33 @@ static u16 put_object(u16 n, u16 i, u16 attr)
 }
 
 // Villes, tours, champs de bataille... : des sprites, comme sur SNES (01:E641)
+#define LAVA_Y      25
+static struct { u8 first, n, kind; s16 x, y; u8 step; } trek;                    // des lieux en mouvement : 1 le rocher, 2 l'arbre géant, 3 le bateau
+static u8 lava;                                 // morceaux de lave visibles
 static u16 put_places(u16 n)
 {
+    static const u8 FLOW[9][3] = { { 0, 0, 0 }, { 0, 8, 0 }, { 0, 24, 2 }, { 16, 24, 1 }, { 32, 24, 1 }, { 48, 24, 1 }, { 64, 24, 3 }, { 64, 40, 0 }, { 64, 56, 0 } };   // 07:EE65
+    for (u16 i = 0; i < lava && n < 78; i++, n++)
+        VDP_setSpriteFull(n, px - cam_x + FLOW[i][0], py - cam_y + FLOW[i][1] + LAVA_Y, SPRITE_SIZE(2, 2), TILE_ATTR_FULL(PAL2, 0, 0, 0, place_tile + ((place_blocks - 4 + FLOW[i][2]) << 2)), n + 1);
     s16 mw = map->w << 4, mh = map->h << 4;
     const PlaceData *p = place_data;
     for (u16 i = 0; i < places && n < 78; i++, p++)
     {
         if (!shown[i]) continue;
         s16 x = (p->x << 4) - cam_x, y = (p->y << 4) - cam_y;
+        u16 block = p->block, flip = p->flip, k = i - trek.first;
+        if (k < trek.n)                         // 01:F706 et F79B : ils ont deux images
+        {
+            x += trek.x; y += trek.y;
+            if (trek.kind == 1 && (trek.step & 1)) block = place_blocks - 6 + (k & 1);
+            if (trek.kind == 2 && (trek.step & 1) && (k & 1)) { block = p[k == 1 ? 2 : -2].block; flip = 1; }
+            if (trek.kind == 3) block = p[1].block;
+        }
         if (x <= -16) x += mw; else if (x >= SCREEN_W) x -= mw;
         if (x <= -16 || x >= SCREEN_W) continue;
         if (y <= -16) y += mh; else if (y >= SCREEN_H) y -= mh;
         if (y <= -16 || y >= SCREEN_H) continue;
-        VDP_setSpriteFull(n, x, y, SPRITE_SIZE(2, 2), TILE_ATTR_FULL(p->pal, 0, 0, p->flip, place_tile + (p->block << 2)), n + 1);
+        VDP_setSpriteFull(n, x, y, SPRITE_SIZE(2, 2), TILE_ATTR_FULL(p->pal, 0, 0, flip, place_tile + (block << 2)), n + 1);
         n++;
     }
     return n;
@@ -251,6 +266,9 @@ static bool away;                               // 5690 : la caméra part, le h�
 static s16 stay_x, stay_y;
 static struct { u8 on, tile, attr; s16 x, y; } tool_part[8];
 #define SPARK       156                         // l'étincelle : tuile 0x59 du corps, aux couleurs des outils
+static Obj *guest;                              // un personnage qui se sert d'un outil à la place du héros, et vers où (aim)
+static u8 aim;
+static bool blank, unseen;                      // éclair : aucun personnage ; scène sans le héros
 static u16 rope;                                // longueur du grappin
 
 static u16 put_part(u16 n, s16 x, s16 y, u16 tile, u8 attr)
@@ -289,16 +307,18 @@ static u16 put_veil(u16 n)
 }
 static u16 put_tool(u16 n)
 {
-    s16 x = px - cam_x, y = py - cam_y;
+    s16 x = (guest ? guest->px : px) - cam_x, y = (guest ? guest->py : py) - cam_y;
+    u8 f = guest ? aim : facing;
     for (u16 i = 0; i < 8; i++) if (tool_part[i].on) n = put_part(n, x + tool_part[i].x, y + tool_part[i].y, tool_part[i].tile, tool_part[i].attr);
     if (rope)
-        for (u16 k = 8; k < rope; k += 8) n = put_part(n, x + 4 + DX[facing] * (s16) k, y + 4 + DY[facing] * (s16) k, facing & 1 ? 121 : 120, facing == UP ? 0x80 : facing == RIGHT ? 0x40 : 0);
+        for (u16 k = 8; k < rope; k += 8) n = put_part(n, x + 4 + DX[f] * (s16) k, y + 4 + DY[f] * (s16) k, f & 1 ? 121 : 120, f == UP ? 0x80 : f == RIGHT ? 0x40 : 0);
     return n;
 }
 
 static s16 object_at(s16 x, s16 y);
 static void sprites(void)
 {
+    if (blank) { VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0); VDP_updateSprites(1, DMA_QUEUE); return; }
     u16 n = iris < 0 ? put_labels(0) : 0, attr = TILE_ATTR_FULL(PAL3, area->mode == 4, 0, 0, 0);
     for (u16 k = 0; k < 2; k++) if (talks[k].on)        // la pointe tournée vers celui qui parle
         n = mark(n, 3, talks[k].tail, talks[k].below ? talks[k].top - 2 : talks[k].top + TALK_H - 6, talks[k].below ? TILE_ATTR_VFLIP_MASK : 0);
@@ -339,7 +359,7 @@ static void sprites(void)
     for (u16 i = 0; i < n_obj && n < 77; i++) if (obj[i].py <= py) n = put_object(n, i, attr);
     if (lift > 8 && n < 77) { n = mark(n, 2, px - cam_x, py - cam_y + 9, 0); n = mark(n, 2, px - cam_x + 8, py - cam_y + 9, TILE_ATTR_HFLIP_MASK); }
     if (!g.area) n = put_places(n);
-    if (n) VDP_setSpriteLink(n - 1, 0); else { VDP_setSprite(0, -32, -32, SPRITE_SIZE(1, 1), 0); n = 1; }
+    if (n) VDP_setSpriteLink(n - 1, 0); else { VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0); n = 1; }
     VDP_updateSprites(n, DMA_QUEUE);
 }
 
@@ -1167,7 +1187,7 @@ void load_area(u8 no, s16 x, s16 y, u8 f)
     memcpy(prop, map->prop, sizeof prop);
     hx = x; hy = y; px = x << 4; py = y << 4;
     music(area->music);
-    facing = f; step_anim = 0; visible = TRUE; lift = 0;
+    facing = f; step_anim = 0; visible = !unseen; lift = 0;
     // changements liés aux drapeaux (06:BE77), puis ce que le joueur a cassé
     u8 k = *(Z(0xBE77) + no);
     if (!(k & 0x80))
@@ -1342,16 +1362,24 @@ static void shrug(const Obj *o)                 // les deux mains, de part et d'
     no_piece();
 }
 
-static u16 act_at(u16 table) { return word_at(ACT(table) + (facing << 1)); }
+static u8 way(void) { return guest ? aim : facing; }
+static void body(u8 k) { if (!guest) pose = k; }
+static void guest_cuts(void);
+static u16 act_at(u16 table) { return word_at(ACT(table) + (way() << 1)); }
 
 // Le corps et l'outil suivent chacun leur script, image par image
-static void swing(u16 n, u16 body, u16 body_base, u16 tool_, u16 tool_base)
+static void swing(u16 n, u16 body_, u16 body_base, u16 tool_, u16 tool_base)
 {
-    const u8 *b = ACT(body_base) + act_at(body), *t = ACT(tool_base) + act_at(tool_);
+    const u8 *b = ACT(body_base) + act_at(body_), *t = ACT(tool_base) + act_at(tool_);
     u8 hold = 0;
     while (n--)
     {
-        if (hold) hold--; else if (*b & 0x80) hold = *b++ & 0x7F; else pose = *b++;
+        if (guest)                              // 01:D7B1 : à droite, en haut, à gauche
+        {
+            if (n == 20 || n == 14 || n == 4) obj_look(guest, n == 20 ? RIGHT : n == 14 ? UP : LEFT);
+            if (n == 10) guest_cuts();
+        }
+        if (hold) hold--; else if (*b & 0x80) hold = *b++ & 0x7F; else body(*b++);
         while (*t != 0xFF)
         {
             if (*t == 0x80) { tool_part[t[1] & 7].on = 0; t += 2; continue; }
@@ -1387,7 +1415,7 @@ static void blast(u16 kind, s16 x, s16 y)
     square(96 + 48 + (kind << 2), x, y, 0);
     for (u16 i = 0; i < 28; i++)                // la mèche se consume
     {
-        if (i == 14) pose = NONE8;
+        if (i == 14) body(NONE8);
         tool_part[4].on = i & 2; tool_part[4].tile = SPARK; tool_part[4].attr = 0;
         tool_part[4].x = x + 10 - (i >> 3); tool_part[4].y = y - (kind ? 7 : 3) + (i >> 4);
         tick();
@@ -1402,35 +1430,35 @@ static void blast(u16 kind, s16 x, s16 y)
 }
 static void bomb(u16 n)
 {
+    u8 f = way();
     static const u8 CROUCH[4] = { 0x00, 0x1A, 0x04, 0x1B }, ARC[8] = { 6, 10, 13, 14, 13, 10, 6, 0 };
     u16 kind = n > 1 || WEAPON == 0x2B ? 2 : has(0x2A, 1) ? 1 : 0;
-    s16 x = DX[facing] << 4, y = DY[facing] << 4;
-    pose = CROUCH[facing];
+    s16 x = DX[f] << 4, y = DY[f] << 4;
+    body(CROUCH[way()]);
     sfx(SFX_SHOT);
     if (n > 1)
         for (u16 k = 0; k < 8; k++) { square(96 + 48 + (kind << 2), (x * (s16) (n * (k + 1))) >> 3, ((y * (s16) (n * (k + 1))) >> 3) - ARC[k], 0); wait(2); }
     blast(kind, x * (s16) n, y * (s16) n);
-    pose = NONE8;
+    body(NONE8);
 }
 
 // La griffe s'élance de n pixels, puis se referme ou revient
 static void claw_tip(u16 shut)
 {
+    u8 f = way();
     static const u8 TILE[4][4] = { { 0, 0, 1, 1 }, { 5, 4, 5, 4 }, { 1, 1, 0, 0 }, { 4, 5, 4, 5 } },
                     ATTR[4][4] = { { 0x80, 0xC0, 0x80, 0xC0 }, { 0x40, 0x40, 0xC0, 0xC0 }, { 0, 0x40, 0, 0x40 }, { 0, 0, 0x80, 0x80 } };
-    square(1, DX[facing] * (s16) rope, DY[facing] * (s16) rope, 0);
-    for (u16 i = 0; i < 4; i++) { tool_part[i].tile = 96 + 16 + TILE[facing][i] + shut; tool_part[i].attr = ATTR[facing][i]; }
+    square(1, DX[f] * (s16) rope, DY[f] * (s16) rope, 0);
+    for (u16 i = 0; i < 4; i++) { tool_part[i].tile = 96 + 16 + TILE[f][i] + shut; tool_part[i].attr = ATTR[f][i]; }
 }
 static void claw_out(u16 n)
 {
-    pose = 0x0C + facing;
+    body(0x0C + way());
     sfx(SFX_SHOT);
     for (rope = 4; rope < n; rope += 4) { claw_tip(0); tick(); }
     claw_tip(0); wait(4); claw_tip(2); wait(4);
 }
-static void claw_in(void) { while (rope > 4) { rope -= 4; claw_tip(2); tick(); } rope = 0; square(0, 0, 0, 0); pose = NONE8; }
-
-static void quake(u16 n) { while (n--) { camera(FALSE); sprites(); frame(); VDP_setVerticalScroll(BG_A, cam_y + ((n & 2) ? 2 : -2)); } }
+static void claw_in(void) { while (rope > 4) { rope -= 4; claw_tip(2); tick(); } rope = 0; square(0, 0, 0, 0); body(NONE8); }
 
 // Sorties propres à certaines cases (01:B458) : une table par type, à partir de 0x16
 static void special_exit(u8 t)
@@ -1454,6 +1482,388 @@ static void sail(bool there)
     NODE = there ? 56 : 55;
     set_flag(there ? 0x55 : 0x54, TRUE);
     do_action(0x0151);                          // retour sur le pont
+}
+
+// ---------------------------------------------------------------- effets des scènes (01:B7B9)
+
+static const u16 PALE_SKY[48] = { [0 ... 47] = 0xCCC };
+static u16 dusk[48];                            // la palette du décor, assombrie ou éclaircie
+static u32 clay[MAX_OBJ][32];                   // images de personnages en train de changer
+
+// L'écran entier devient blanc n images ; back : la palette à remettre
+static const u16 *sky = PALE_SKY;
+static void flash_to(u16 n, const u16 *back)
+{
+    bool was = dark;
+    dark = blank = TRUE;
+    PAL_setColors(0, sky, 48, DMA_QUEUE);
+    wait(n);
+    blank = FALSE; dark = was;
+    PAL_setColors(0, back, 48, DMA_QUEUE);
+}
+static void flash(u16 n) { flash_to(n, pal_now); }
+static void two_flashes(void) { flash(2); wait(4); flash(2); }
+
+// Les secousses (01:B4F7 et F7A3) ne touchent que le décor, une image sur deux
+static void quake(void)
+{
+    for (u16 i = 0; i < 16; i++) { shake_x = -2; tick(); shake_x = 2; tick(); }
+    shake_x = 0;
+}
+static void thump(u16 n) { while (n--) { shake_y = 2; tick(); shake_y = 0; tick(); } }
+
+static u32 full(u32 v) { v |= v >> 1; v |= v >> 2; v &= 0x11111111; return (v << 4) - v; }       // F partout où un pixel est dessiné
+static u32 lightest(const u16 *pal)             // la couleur la plus claire de la palette d'un personnage, huit fois
+{
+    u16 best = 1, top = 0;
+    for (u16 i = 1; i < 16; i++) { u16 s = (pal[i] & 14) + ((pal[i] >> 4) & 14) + ((pal[i] >> 8) & 14); if (s >= top) { top = s; best = i; } }
+    return 0x11111111UL * best;
+}
+
+// Refait l'image d'un personnage, de k = 0 à 16. GROW : il apparaît ligne par ligne (01:D462) ; MELT : il s'efface de même (01:D0BB) ; TINT : une silhouette blanche prend ses couleurs
+enum { GROW, MELT, TINT };
+static void mould(const Obj *o, u8 how, u16 k)
+{
+    static const u16 RANK[4] = { 0x0819, 0xC4D5, 0x3B2A, 0xF7E6 };
+    if (o->gfx == NONE) return;
+    u16 f = o->person ? o->face << 1 : 0, i = o - obj;
+    const u32 *from = gfx_data[area->gfx + o->gfx].frame[f];
+    u32 white = lightest(pal_now + (obj_pal[o->gfx] >> 9)), show[8], pale[8], *to = clay[i];
+    for (u16 l = 0; l < 8; l++) show[l] = pale[l] = 0;
+    if (how == TINT)
+        for (u16 l = 0; l < 8; l++)
+        {
+            u16 m = 0;
+            for (u16 c = 0; c < 4; c++) m = (m << 4) | (((RANK[l & 3] >> (12 - (c << 2))) & 15) < k ? 15 : 0);
+            show[l] = ((u32) m << 16) | m;
+            pale[l] = ~show[l];
+        }
+    else
+    {
+        u8 n[8] = { 0 };
+        for (u16 j = 0; j < k; j++) { u16 w = how == GROW ? (j * 9) & 7 : ((j * 3) & 15) >> 1; n[w]++; }       // chaque ligne en deux temps
+        for (u16 l = 0; l < 8; l++) { u8 q = how == GROW ? n[l] : 2 - n[l]; if (q == 2) show[l] = 0xFFFFFFFF; else if (q == 1) { pale[l] = 0xF0F0F0F0; show[l] = 0x0F0F0F0F; } }
+    }
+    for (u16 l = 0; l < 32; l++) { u32 v = from[l]; to[l] = (v & show[l & 7]) | (full(v) & white & pale[l & 7]); }
+    VDP_loadTileData(to, obj_tile[o->gfx] + (f << 2), 4, DMA_QUEUE);
+}
+
+static void appear(u16 i)                       // 463x : à sa place d'origine
+{
+    const ObjData *od = obj_data + area->obj + i;
+    obj[i].x = od->x; obj[i].y = od->y; obj[i].px = od->x << 4; obj[i].py = od->y << 4; obj[i].on = 1;
+}
+
+// Les personnages from à from + n s'effacent ligne par ligne ; sway : le Dark King tremble
+static void melt_away(u16 from, u16 n, bool sway)
+{
+    for (u16 i = from; i < from + n && i < n_obj; i++) if (obj[i].on) obj[i].pace = obj[i].open = 0;
+    for (u16 k = 1; k <= 16; k++)
+    {
+        for (u16 i = from; i < from + n && i < n_obj; i++) if (obj[i].on) mould(&obj[i], MELT, k);
+        if (sway) shake_x = k & 1 ? 4 : -4;
+        tick();
+    }
+    shake_x = 0;
+    for (u16 i = from; i < from + n && i < n_obj; i++) obj[i].on = 0;
+    tick();
+    for (u16 i = from; i < from + n && i < n_obj; i++) mould(&obj[i], GROW, 16);
+}
+
+// 01:B603 : cinq explosions sur le monstre vaincu, puis il disparaît
+static void boss_dies(void)
+{
+    static const s8 AT[5][2] = { { 0, 16 }, { 16, 0 }, { 16, 16 }, { 0, 0 }, { 8, 8 } };
+    u16 first = g.area == 0x6B ? 3 : g.area == 0x16 || g.area == 0x2A || g.area == 0x40 ? 1 : 0;
+    if (first >= n_obj) return;
+    if (first == 3) { two_flashes(); wait(4); two_flashes(); }
+    const Obj *o = &obj[first];
+    for (u16 i = 0; i < 5; i++)
+    {
+        s16 x = o->px - px + AT[i][0], y = o->py - py + AT[i][1];
+        sfx(SFX_LEAP);
+        square(96 + 36, x, y, 0); wait(6);
+        square(96 + 32, x, y, 0); wait(6);
+    }
+    square(0, 0, 0, 0);
+    melt_away(first, 4, first == 3);
+}
+
+// ---- le compagnon se sert de ses outils
+static void lend(Obj *o, u8 dir) { obj_look(o, NONE8); guest = o; o->face = aim = dir; }
+static void give_back(u8 dir) { obj_look(guest, NONE8); guest->face = dir; guest = NULL; tick(); }
+
+static void guest_claw(void)                    // 01:D8B5
+{
+    lend(&obj[g.area == 0x16 ? 0 : 1], RIGHT);
+    obj_look(guest, RIGHT);
+    claw_out(96); claw_in();
+    give_back(RIGHT);
+}
+static void guest_axe(u16 i)                    // 01:D6D6 : l'arbre au-dessus de lui
+{
+    lend(&obj[i], UP);
+    swing_axe(TRUE);
+    give_back(UP);
+}
+static void guest_bomb(u16 i, u8 dir)           // 01:D995 : une grenade à quatre cases
+{
+    lend(&obj[i], dir);
+    obj_look(guest, dir);
+    sfx(SFX_SHOT);
+    for (u16 k = 4; k <= 64; k += 4) { square(96 + 56, DX[dir] * (s16) k, DY[dir] * (s16) k, 0); tick(); }     // tout droit
+    s16 x = DX[dir] << 6, y = DY[dir] << 6;
+    sfx(SFX_BLAST);
+    for (u16 k = 32; k <= 40; k += 4) { square(96 + k, x, y, 0); wait(8); }
+    for (u16 k = 0; k < 8; k++) { square(96 + 44, x, y, k); wait(2); }
+    square(0, 0, 0, 0);
+    give_back(dir);
+}
+static void guest_cuts(void)                    // appelé par swing au milieu du geste
+{
+    s16 x = guest->x, y = guest->y - 1;
+    sfx(0x22);
+    cells[mulu(wrap(y, map->h), map->w) + wrap(x, map->w)]++;         // l'action suivante du script le redessine
+}
+
+// ---- 01:CCE8 : une nacelle descend le héros, son contrepoids monte ; puis elle remonte à vide
+static void lift_down(u16 i, u16 n)
+{
+    Obj *o = &obj[i], *w = &obj[i + 4];
+    if (i + 4 >= n_obj) return;
+    sfx(0x37);
+    for (u16 c = 0; c < n; c++)
+    {
+        s16 v = c ? 2 : 1;
+        if (c == n - 1) sfx(0x38);
+        leave_to(hx, hy + 1);
+        for (u16 k = 0; k < 16; k += v) { py += v; if (c < n - 1) { o->py += v; w->py -= v; } tick(); }
+        hy++;
+        wrap_hero();
+    }
+    for (u16 k = 0; k < (n - 1) << 3; k++) { o->py -= 2; w->py += 2; tick(); }
+    set_layer();
+}
+
+// ---- 01:B8E5 à B95D : un cristal retrouve sa lumière. i : son numéro ; le personnage suivant est son ombre
+static void shade(s16 less, s16 more)           // de 0 à 31 crans retirés à chaque couleur, puis ajoutés : les mêmes pour toutes, sinon la teinte dérive
+{
+    less = (less * 7 + 15) / 31; more = (more * 7 + 15) / 31;
+    for (u16 i = 0; i < 48; i++)
+    {
+        u16 to = 0;
+        for (u16 b = 1; b < 12; b += 4)
+        {
+            s16 v = ((pal_now[i] >> b) & 7) - less;
+            v = (v < 0 ? 0 : v) + more;
+            to |= (v > 7 ? 7 : v) << b;
+        }
+        dusk[i] = to;
+    }
+    PAL_setColors(0, dusk, 48, DMA_QUEUE);
+}
+static void crystal(u16 i)
+{
+    if (i + 1 >= n_obj) return;
+    Obj *o = &obj[i];
+    dark = TRUE;                                // les couleurs animées attendent
+    music(0);
+    for (u16 k = 1; k <= 10; k++) { shade(k, 0); wait(16); }
+    music(0x1A);
+    mould(o, GROW, 0);
+    o->pace = obj[i + 1].pace = 0;
+    tick();
+    appear(i);
+    for (u16 k = 1; k <= 16; k++) { mould(o, GROW, k); wait(16); }
+    appear(i + 1);
+    for (u16 k = 0; k < 12; k++) { o->py--; wait(8); }
+    flash_to(18, dusk); wait(20);
+    for (u16 k = 0; k < 8; k++) { flash_to(4, dusk); wait(4); }
+    for (u16 k = 0; k < 12; k++) { o->py++; wait(8); }
+    for (u16 k = 1; k <= 16; k++) { shade(10, k); wait(17); }
+    flash_to(8, dusk);
+    for (u16 k = 1; k <= 6; k++) { shade(10, 16 - k); wait(17); }
+    for (u16 k = 0; k < 48; k++) dusk[k] = pal_now[k];
+    PAL_setColors(0, dusk, 48, DMA_QUEUE);
+    dark = FALSE;
+    music(area->music);
+}
+
+// 01:DC3B : quatre étoiles se rejoignent sur la statue devenue blanche (objets 1 et 2)
+static void blink(u16 n) { while (n--) { obj[1].open ^= 1; obj[2].open ^= 1; tick(); } }      // blanche une image sur deux
+static void statue(void)
+{
+    static const s8 WAY[4][2] = { { 1, 1 }, { -1, 1 }, { 1, -1 }, { -1, -1 } };
+    static const s8 ROUND[4][2] = { { 0, -1 }, { 1, 0 }, { -1, 0 }, { 0, 1 } };
+    if (n_obj < 7) return;
+    for (u16 i = 3; i < 7; i++) { appear(i); obj[i].pace = 0; }
+    two_flashes();
+    for (u16 i = 1; i < 3; i++)                 // sa seconde image devient la silhouette
+    {
+        obj[i].pace = obj[i].open = 0;
+        obj_tile[obj[i].gfx] += 4;
+        mould(&obj[i], TINT, 0);
+        obj_tile[obj[i].gfx] -= 4;
+    }
+    blink(12);
+    for (u16 k = 0; k < 76; k++) { for (u16 i = 0; i < 4; i++) { obj[3 + i].px += WAY[i][0] * 2; obj[3 + i].py += WAY[i][1] * 2; } blink(1); }
+    s16 cx = (obj[3].px + obj[4].px) >> 1, cy = (obj[3].py + obj[5].py) >> 1;
+    for (u16 k = 0; k < 33; k++)
+    {
+        s16 r = 8 - (k >> 2);
+        for (u16 i = 0; i < 4; i++) { obj[3 + i].px = cx + ROUND[i][0] * r * 2; obj[3 + i].py = cy + ROUND[i][1] * r * 2; }
+        blink(1);
+        for (u16 i = 0; i < 4; i++) { obj[3 + i].px = cx - WAY[i][0] * r; obj[3 + i].py = cy - WAY[i][1] * r; }
+        blink(1);
+    }
+    for (u16 i = 3; i < 7; i++) obj[i].on = 0;
+    obj[1].open = obj[2].open = 0;
+    for (u16 k = 1; k <= 15; k++)               // des éclairs de plus en plus clairs
+    {
+        u16 v = ((16 + k) * 7 / 31) * 0x222;
+        for (u16 i = 0; i < 48; i++) dusk[i] = v;
+        sky = dusk; flash(4); sky = PALE_SKY;
+        wait(2);
+    }
+}
+
+// 01:DA7D : le vieil homme (objets 0 et 1) apparaît, puis le cristal qu'il est (objet 7) se dessine derrière lui
+static void old_man(void)
+{
+    if (n_obj < 8) return;
+    two_flashes();
+    mould(&obj[0], GROW, 0); mould(&obj[1], GROW, 0);
+    obj[0].pace = obj[1].pace = obj[7].pace = 0;
+    tick();
+    appear(0); appear(1);
+    for (u16 k = 1; k <= 16; k++) { mould(&obj[0], GROW, k); mould(&obj[1], GROW, k); wait(5); }
+    wait(60);
+    two_flashes();
+    mould(&obj[7], GROW, 0);
+    tick();
+    appear(7);
+    for (u16 k = 1; k <= 16; k++)
+    {
+        mould(&obj[7], GROW, k);
+        for (u16 i = 0; i < 9; i++) { obj[0].on = obj[1].on = !(clock & 3); obj[7].on = !obj[0].on; tick(); }
+    }
+    obj[0].on = obj[1].on = 1;
+    obj[7].on = 0;
+}
+
+static void plant_revives(void)                 // 01:B84A
+{
+    Obj *o = &obj[4];
+    if (n_obj < 5) return;
+    o->pace = 0;
+    for (u16 i = 0; i < 5; i++) { mould(o, TINT, 16); wait(4); mould(o, TINT, 0); wait(4); }
+    for (u16 k = 1; k <= 31; k++) { mould(o, TINT, k >> 1); wait(4); }
+    mould(o, TINT, 16);
+}
+
+static void boulder(void)                       // 01:D91B : il roule de dix cases
+{
+    if (n_obj < 10) return;
+    sfx(0x0B);
+    for (u16 i = 0; i < 160; i++) { for (u16 k = 6; k < 10; k++) obj[k].py++; tick(); }
+    for (u16 k = 6; k < 10; k++) obj[k].y += 10;
+}
+
+// La mosaïque de la SNES sur le second plan : des carrés de m pixels, à 8 près (m < 8 : le dessin normal)
+static void coarse(u16 m)
+{
+    static u16 dot[16][16];
+    const u16 *t = meta_b + ((u16) (area->arg & 0x7F) << 2);
+    if (area->back != 1) return;
+    VDP_setAutoInc(2);
+    if (m < 8) { for (s16 r = 0; r < 32; r++) for (s16 c = 0; c < 32; c++) put_block(VDP_BG_B, c, r, area->arg, meta_b, 0); return; }
+    for (u16 y = 0; y < 16; y++) for (u16 x = 0; x < 16; x++)
+    {
+        u16 w = t[((y >> 3) << 1) + (x >> 3)], u = w & TILE_ATTR_HFLIP_MASK ? 7 - (x & 7) : x & 7, v = w & TILE_ATTR_VFLIP_MASK ? 7 - (y & 7) : y & 7;
+        u16 c = (map->tiles[(((w & 0x7FF) - TILE_BG) << 3) + v] >> ((7 - u) << 2)) & 15;
+        dot[y][x] = c ? (w & 0xE000) | (TILE_SOLID + c) : 0;
+    }
+    u8 at[64];
+    for (u16 i = 0, k = 0; i < 64; i++) { while (k + m <= i << 3) k += m; at[i] = k & 15; }
+    vu16 *data = (vu16 *) VDP_DATA_PORT;
+    for (u16 y = 0; y < 64; y++)
+    {
+        vram_at(VDP_BG_B + (y << 7));
+        for (u16 x = 0; x < 64; x++) *data = dot[at[y]][at[x]];
+    }
+}
+static void lava_shakes(void)                   // 01:DA22 : des éclairs, et la lave du second plan de plus en plus grossière
+{
+    sfx(0x0E);
+    quake();
+    for (u16 i = 0; i < 8; i++) { flash(6); wait(4); if (i >= 3) coarse((i << 1) + 1); }
+    flash(16);
+    for (u16 m = 15; m > 5; m -= 2) { wait(12); coarse(m - 2); }
+    wait(24);
+}
+
+// ---- sur la carte du monde : la vue s'y rend un moment, sans le héros (01:F686, F70A et F7CE)
+static struct { u8 area, x, y, face; } home;
+static void see_world(s16 x, s16 y)
+{
+    home.area = g.area; home.x = hx; home.y = hy; home.face = facing;
+    hush = unseen = TRUE;
+    load_area(0, x, y, DOWN);
+}
+static void come_back(void)
+{
+    wait(48);
+    trek.n = lava = 0;
+    unseen = FALSE;
+    load_area(home.area, home.x, home.y, home.face);
+    hush = FALSE;
+}
+static void trek_on(u8 first, u8 n, u8 kind) { trek.first = first; trek.n = n; trek.kind = kind; trek.x = trek.y = trek.step = 0; }
+
+static void rocks_fall(void)                    // le rocher dévale la montagne
+{
+    see_world(node_data[NODE].x, node_data[NODE].y);
+    set_flag(0x36, FALSE);
+    trek_on(0, 4, 1);
+    for (u16 i = 0; i < 56; i++) { trek.y += 2; trek.step++; sfx(0x0B); thump(2); }
+    come_back();
+}
+static void tree_walks(void)                    // l'arbre géant s'en va vers l'ouest
+{
+    see_world(42, 37);                          // le point 0x39, hors de la liste des lieux
+    set_flag(0x7B, FALSE);
+    trek_on(6, 4, 2);
+    for (u16 i = 64; i; i--)
+    {
+        trek.x--; trek.step++;
+        if (i & 3) trek.y++; else sfx(0x3D);
+        thump(4);
+    }
+    come_back();
+}
+static void volcano(void)                       // la lave déborde, morceau par morceau
+{
+    static const u16 HEAT[14] = { 0x00A, 0x02A, 0x04C, 0x06C, 0x08C, 0x0AC, 0x0CE, 0x0EE, 0x0CE, 0x0AC, 0x08C, 0x06C, 0x04C, 0x02A };
+    NODE = 0x2A;
+    see_world(node_data[NODE].x, node_data[NODE].y);
+    PAL_setColor(32 + lava_ink[0], 0x04E); PAL_setColor(32 + lava_ink[2], 0xEEE);
+    for (u16 i = 0; i < 9 * 32 + 48; i++) { if (!(i & 31) && lava < 9) lava++; if (!(i & 7)) PAL_setColor(32 + lava_ink[1], HEAT[(i >> 3) % 14]); tick(); }
+    set_flag(0x03, TRUE);
+    come_back();
+}
+static void ship_sails(void)                    // 01:F646 : déjà sur la carte
+{
+    if (g.area) see_world(node_data[NODE].x, node_data[NODE].y);
+    trek_on(14, 1, 3);
+    shown[14] = TRUE;
+    for (u16 i = 0; i < 16; i++) { trek.x++; tick(); trek.y++; tick(); trek.x++; tick(); trek.y++; tick(); trek.x++; tick(); }
+    trek.n = 0;
+    shown[14] = FALSE; shown[15] = TRUE;
+    set_flag(0x4A, FALSE); set_flag(0x56, TRUE); set_flag(0x54, TRUE);
+}
+static void footsteps(void)                     // 01:F936 : l'arbre géant approche
+{
+    for (u16 i = 0; i < 9; i++) { sfx(0x3D); thump(4); wait(48); }
 }
 
 // Une action de script ou de case : type dans l'octet haut, valeur dans l'octet bas
@@ -1554,12 +1964,32 @@ void do_action(u16 w)
         case 0x0F: if (has(0x23, 3)) swing_axe(TRUE); else swing_sword(); break_it(0xB8CD, A_CUT, hx + DX[facing], hy + DY[facing]); break;
         case 0x16: case 0x17: case 0x18: case 0x19: case 0x1A: case 0x1B: case 0x1C: case 0x1D: special_exit(t - 0x16); break;
         case 0x20:
-            if (v == 0) quake(24);
+            if (v == 0) quake();
+            else if (v == 2) flash(10);
             else if (v >= 3 && v <= 5) { dark = TRUE; PAL_fadeOutAll(16, FALSE); }
             else if (v >= 6 && v <= 8) { PAL_fadeInAll(pal_now, 16, FALSE); dark = FALSE; }
             break;
         case 0x21:
-            if (v == 2) { refresh_objects(FALSE); tick(); }
+            if (v == 1) boss_dies();
+            else if (v == 2) { refresh_objects(FALSE); tick(); }
+            else if (v == 3)                    // 01:B612 : tous les monstres de la zone
+            {
+                for (u16 k = 0; k <= 16; k++)
+                {
+                    u32 done = 0;               // plusieurs monstres se partagent la même image
+                    for (u16 i = 0; i < n_obj; i++)
+                        if (obj[i].on && obj[i].type == OBJ_BATTLE && obj[i].gfx != NONE)
+                        {
+                            obj[i].pace = 0;
+                            if (!((done >> obj[i].gfx) & 1)) mould(&obj[i], MELT, k);
+                            done |= 1UL << obj[i].gfx;
+                        }
+                    tick();
+                }
+                for (u16 i = 0; i < n_obj; i++) if (obj[i].type == OBJ_BATTLE) obj[i].on = 0;
+            }
+            else if (v == 5) guest_claw();
+            else if (v == 0x10) melt_away(g.area == 0x6B ? 3 : 0, 4, g.area == 0x6B);
             else if (v == 8 || v == 10)         // le héros quitte l'écran par le haut ou par le bas
                 for (u16 i = 0; i < 44; i++) { s16 k = i < 16 ? 2 : 4; lift += v == 8 ? k : -k; tick(); }
             break;
@@ -1585,10 +2015,32 @@ void do_action(u16 w)
                 changes(0x16);
                 redraw(TRUE);
             }
-            if (v == 0x1C) set_flag(0x7B, FALSE);
-            if (v == 0x27) set_flag(0x36, FALSE);
-            if (v == 0x28) set_flag(0x03, TRUE);
-            if (v == 0x2A) { set_flag(0x4A, FALSE); set_flag(0x56, TRUE); set_flag(0x54, TRUE); }
+            switch (v)
+            {
+                case 0x07: old_man(); break;
+                case 0x08: guest_axe(3); break;
+                case 0x0E: guest_axe(0); break;
+                case 0x12: plant_revives(); break;
+                case 0x14: music(0); wait(20); break;
+                case 0x15: guest_bomb(0, RIGHT); break;
+                case 0x18: guest_bomb(3, LEFT); break;
+                case 0x19: statue(); break;
+                case 0x1B: footsteps(); break;
+                case 0x1C: tree_walks(); break;
+                case 0x1D: crystal(12); break;
+                case 0x1E: crystal(6); break;
+                case 0x1F: crystal(5); break;
+                case 0x20: crystal(4); break;
+                case 0x21: lava_shakes(); break;
+                case 0x22: lift_down(0, 7); break;
+                case 0x23: lift_down(1, 7); break;
+                case 0x24: lift_down(2, 5); break;
+                case 0x25: lift_down(3, 7); break;
+                case 0x26: boulder(); break;
+                case 0x27: rocks_fall(); break;
+                case 0x28: volcano(); break;
+                case 0x2A: ship_sails(); break;
+            }
             if (v == 0x2D || v == 0x2E) sail(v == 0x2D);
             break;
         case 0x26: music(v & 31); break;
