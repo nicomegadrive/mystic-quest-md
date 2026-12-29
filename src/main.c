@@ -1296,6 +1296,19 @@ static void glide(u8 dir, u16 n)                // les objets 0 et 1 ensemble
     }
 }
 
+static void fly_away(u8 dir)                    // 01:B66B : le vieil homme (objet 0) et son nuage (1) quittent l'écran
+{
+    if (n_obj < 2) return;
+    obj[0].face = dir;
+    for (u16 i = 0; i < (dir & 1 ? 44 : 32); i++)
+    {
+        for (u16 k = 0; k < 2; k++) { obj[k].px += DX[dir] * (i < 16 ? 2 : 4); obj[k].py += DY[dir] * (i < 16 ? 2 : 4); }
+        tick();
+    }
+    obj[0].on = obj[1].on = 0;
+    tick();
+}
+
 static void spin(Obj *o)
 {
     for (u16 i = 0; i < 8; i++) { if (o) o->face = (o->face + 1) & 3; else facing = (facing + 1) & 3; wait(4); }
@@ -1990,8 +2003,7 @@ void do_action(u16 w)
             }
             else if (v == 5) guest_claw();
             else if (v == 0x10) melt_away(g.area == 0x6B ? 3 : 0, 4, g.area == 0x6B);
-            else if (v == 8 || v == 10)         // le héros quitte l'écran par le haut ou par le bas
-                for (u16 i = 0; i < 44; i++) { s16 k = i < 16 ? 2 : 4; lift += v == 8 ? k : -k; tick(); }
+            else if (v >= 8 && v < 12) fly_away(v & 3);
             break;
         case 0x22: changes(v); redraw(FALSE); break;
         case 0x23: swap_blocks(v); redraw(FALSE); break;
