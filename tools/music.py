@@ -325,10 +325,11 @@ def noise_part(bank, notes, curves, start, total):
             for _ in range(17): e = env.step()
             if env.rel and e <= 0: break
             best[f] = max(best[f], db(e) + level(curves[n.track][min(f, n.t1 - 1)]) + rms); f += 1
-    out = [(0, [0x2C, 0x06])]; have = None
+    # écriture directe : par la commande de hauteur (2x), le pilote écrit deux octets, et le second remet le bruit en mode périodique, un bourdon à 437 Hz
+    out = [(0, [0x10, 0xE6])]; have = None
     for f in range(total):
         if f == start: have = None
-        a = max(0, min(15, round((-20 - best[f]) / 2)))
+        a = max(0, min(15, round((-14 - best[f]) / 2)))
         if a != have: out.append((f, [0xB0 | a])); have = a
     return out
 
