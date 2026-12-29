@@ -1,0 +1,15 @@
+# Game data, never to be published
+*.sfc
+*.smc
+*.bin
+*.gen
+/src/bin/
+/src/data.c
+/src/data.s
+/out/
+
+# Tools installed by setup
+/sgdk/
+/sgdk.tmp/
+__pycache__/
+*.pyc

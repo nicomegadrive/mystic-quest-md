@@ -1,0 +1,33 @@
+# Installs the tools and compiles the engine on a real Windows, without any ROM.
+name: check
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: setup.bat --check
+        shell: cmd
+        run: call setup.bat --check --yes --verbose
+      - name: setup.bat --check, in a folder with a space and an accent
+        shell: cmd
+        run: |
+          chcp 65001 >nul
+          mkdir "..\essai é"
+          xcopy /e /i /q . "..\essai é\mystic quest" >nul
+          cd /d "..\essai é\mystic quest"
+          rmdir /s /q out
+          call setup.bat --check --yes --verbose
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n setup.sh && python3 -m compileall -q tools && ./setup.sh --help
