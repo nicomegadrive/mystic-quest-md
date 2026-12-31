@@ -90,6 +90,7 @@ testing aids: travel to any area, and walk through walls.
 ## How it was tested
 
 The Super Nintendo game and this one were played side by side in two emulators to compare pictures, speed, damage, chests and dialogue.
+Battle rules (damage, critical hits, ailments, healing, counterattacks) are read from the original code and give the same numbers in both games.
 A robot also played the converted game: it has followed the story from the first scene to "THE END" over several sessions, with refilled
 hit points and weakened enemies. So the real difficulty of the battles still needs human players, and testing on real hardware is limited.
 Reports are welcome.
@@ -122,6 +123,14 @@ The [French readme](README.fr.md) has the complete list.
 | `src/` | the game engine, in C with SGDK |
 
 The comments in the source code are in French.
+
+## Disassembly
+
+- `disasm/mystic_quest.cdl`: the code found in the ROM (39,046 instructions). In [DiztinGUIsh](https://github.com/diztools/diztinguish),
+  create a project with your US 1.1 ROM, then import this file as a BizHawk CDL. It only holds markers, no game data.
+- `disasm/labels.csv`: names of the routines this port follows, for the label window.
+
+It starts from the ffmq-info project's DiztinGUIsh disassembly, with 4,218 more instructions where that one stopped short.
 
 ## Credits
 

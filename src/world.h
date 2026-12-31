@@ -34,9 +34,9 @@ typedef struct { u8 x, y, to[4]; u16 steps[4]; u8 flag[4], open; u16 go; const c
 typedef struct {
     const u16 *map; const u32 *tiles; u16 ntiles, w, h, maps, pal[16];  // map : l'image normale, puis de plus en plus blessée (ou transformée)
     const char *name; u16 hp; u8 att, def, spd, mag, mdef, meva, acc, eva;
-    u16 resist; u8 weak, level, xp, gp, script[9];
+    u16 resist; u8 weak, level, xp, gp, script[9], trait;
 } FoeData;
-typedef struct { u8 power, kind, hits, element, ailment, all, sound, fx; } AttackData;
+typedef struct { u8 power, kind, hits, element, ailment, all, sound, fx, acc; } AttackData;
 
 typedef struct { u8 form, lut[3][16]; u16 pal[16]; } MixData;           // plusieurs espèces de monstres, une palette
 typedef struct { u16 tile; u8 period, n; const u32 *frames; } LiveData; // tuile animée : n images à la suite

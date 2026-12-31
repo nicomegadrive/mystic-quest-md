@@ -356,18 +356,16 @@ def battles(rom, names):
         rgb = to_md([tuple(int(v) for v in x) for x in m.pal], [1] * 16)
         cols.append(([(0, 0, 0)] + [tuple(int(x) for x in v) for v in rgb[1:]], np.bincount(np.stack(tiles).ravel(), minlength=16)))
         st = rom.at(2, 0xC275 + 14 * i, 14); lv = rom.at(2, 0xC17C + 3 * i, 3); at_ = rom.at(2, 0xC6FF + 9 * i, 9)
-        c.append('    { (const u16 *)(foes_bin + %d), (const u32 *)(foes_bin + %d), %d, %d, %d, %d, { %s },\n      %s, %d, %s, 0x%04X, 0x%02X, %s, { %s } },' % (
+        c.append('    { (const u16 *)(foes_bin + %d), (const u32 *)(foes_bin + %d), %d, %d, %d, %d, { %s },\n      %s, %d, %s, 0x%04X, 0x%02X, %s, { %s }, 0x%02X },' % (
             o, t0, len(tiles), m.w, m.h, len(maps), ', '.join('0x%03X' % (0 if k == 0 else md(tuple(v))) for k, v in enumerate(rgb)),
             q_(names.text(0x64BA0 + 16 * i, 16)), st[0] | st[1] << 8, ', '.join(map(str, st[2:6] + st[8:12])), st[6] << 8 | st[7], st[12],
-            ', '.join(map(str, lv)), ', '.join(map(str, at_))))
+            ', '.join(map(str, lv)), ', '.join(map(str, at_)), st[13]))
     c.append('};\nconst AttackData attack_data[ATTACKS] = {')
-    HITS = {'Doub': 2, 'Twin': 2, 'Trip': 3, 'Thre': 3, '6 Ps': 6, 'Snak': 6}
     for i in range(0x40, 0x40 + 0x9C):
-        r, n = rom.at(2, 0xBC78 + 7 * (i - 0x40), 7), names.item(i)
-        kind = r[3] & 0x1F
-        if n.startswith('Multi'): kind = 0x1B
-        elif kind == 0x1B or 'estruct' in n: kind = 0x1A
-        c.append('    { %d, %d, %d, 0x%02X, 0x%02X, %d, 0x%02X, 0x%02X },' % (r[2], kind, HITS.get(n[:4], 1), r[0], r[1], int(r[5] & 3 == 2), r[4] & 0x3F, min(r[6] >> 2, motion.N_FX - 1)))
+        r = rom.at(2, 0xBC78 + 7 * (i - 0x40), 7)
+        hits = (r[6] & 3) + 1                                       # 02:997E et 02:8B5A
+        acc = 55 + 3 * ((r[3] & 0xC0 | (r[4] & 0xC0) >> 2) >> 4)
+        c.append('    { %d, %d, %d, 0x%02X, 0x%02X, %d, 0x%02X, 0x%02X, %d },' % (r[2], r[3] & 0x3F, 6 if hits == 4 else hits, r[0], r[1], (2, 0, 1, 1)[r[5] & 3], r[4] & 0x3F, min(r[6] >> 2, motion.N_FX - 1), acc))
     c.append('};\nconst u8 form_data[][4] = {\n    %s\n};' % ', '.join('{ %d, %d, %d, %d }' % tuple(rom.at(2, 0xCA6A + 4 * i, 4)) for i in range(0xEA)))
     c.append('const u8 group_data[][3] = {\n    %s\n};' % ', '.join('{ %d, %d, %d }' % tuple(rom.at(2, 0xCE12 + 3 * i, 3)) for i in range(0xD0)))
     # plusieurs espèces, une seule palette : couleurs mises en commun (l'autre est aux effets)

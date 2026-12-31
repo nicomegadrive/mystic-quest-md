@@ -1,0 +1,53 @@
+01935D,OpenDoor,porte ouverte et son 33
+01A782,LoadObjects,charge les personnages d une zone
+01AC1F,NpcStep,un pas de personnage
+01B24C,Action,action de scene : type dans l octet haut
+01B4DA,Action20_Screen,tremblement et fondus
+01BAAD,PlaySfx,bruitage
+01BB69,Action40_Npc,gestes des personnages
+01BE68,Action46_NpcState,allure, apparition, bras leves, idee
+01C003,Action50_Hero,gestes du heros
+01C3A6,ActionTableLow,types 00 a 3F
+01C402,ActionTableHigh,types 40 et plus
+01F13C,HeroPoses,poses du heros
+028187,FirstBlow,qui surprend qui
+028219,Escape,fuite
+0282F9,TurnOrder,ordre du tour, selon la vitesse
+028600,ApplyDamage,applique les degats du tour
+02886B,PoisonTurn,un vingtieme des PV, 99 au plus
+0288E0,RecoverStatus,20, 30 ou 40 chances sur 101
+028B0F,LoadAttack,lit la fiche de l attaque
+028D37,LoadFoe,lit la fiche du monstre
+028FAE,Atk01_Punch,
+028FD4,Atk02_Weapon,epee, hache, griffe
+02902A,Atk05_Bomb,puissance x 18
+0290A0,Atk06_Shot,etoiles, fleches
+0290E2,Atk07_Magic,x 3
+029109,Atk09_MagicSeal,x 9
+029136,Atk0A_DrainStat,
+029209,Atk0C_Life,
+029291,Atk0D_Heal,
+02933C,Atk0E_Cure,
+0293BE,Atk0F_Phys,sans jet pour toucher
+029426,Atk13_Doom,la mort ou rien
+029469,Atk14_Status,
+0294BE,Atk16_MultiHit,
+029512,Atk18_DrainHp,
+0295ED,Atk19_SelfDestruct,
+029626,Atk1A_Multiply,
+0296D4,Atk1C_Pure,puissance x 8
+0297D9,RollToHit,
+02992E,HitChanceTable,
+02999D,PhysicalDefense,
+0299C4,MagicDefense,magie + protection
+029B39,Weakness,
+029BED,ResistAndCritical,
+029C9B,InstantDeath,
+029CCA,InflictStatus,
+029F43,Counter,riposte de certains monstres
+02A1EB,AttackTable,une entree par famille d attaque
+02A654,ConfusedAlly,
+02A6C7,CompanionAI,
+02A9A1,FoeAI,
+02E782,PlayEffect,
+02F1FE,EffectScript,images des attaques

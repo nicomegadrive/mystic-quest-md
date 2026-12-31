@@ -4,7 +4,7 @@
 
 enum { SILENCE = 1, BLIND = 2, POISON = 4, CONFUSED = 8, ASLEEP = 16, PARALYZED = 32, STONE = 64, FALLEN = 128 };
 enum { K_PUNCH = 1, K_SWORD, K_AXE, K_CLAW, K_BOMB, K_SHOT, K_MAGIC1, K_MAGIC3, K_MAGIC9, K_DRAIN_STAT, K_EXIT, K_LIFE, K_HEAL, K_CURE,
-       K_PHYS1, K_PHYS2, K_PHYS3, K_PHYS4, K_AIL1, K_PHYS5, K_PHYS6, K_PHYS7, K_PHYS8, K_PHYS9, K_NONE1, K_BLAST, K_MULTIPLY, K_SEED, K_PURE1, K_PURE2 };
+       K_PHYS1, K_PHYS2, K_PHYS3, K_PHYS4, K_AIL1, K_PHYS5, K_PHYS6, K_PHYS7, K_PHYS8, K_PHYS9, K_BLAST, K_MULTIPLY, K_SEED, K_PURE1, K_PURE2 };
 
 typedef struct {
     const char *name;
@@ -16,18 +16,18 @@ typedef struct {
     u8 flies, shown;
     const u8 *lut;              // autres numéros de couleur, si plusieurs espèces partagent la palette
 } Unit;
-typedef struct { u8 power, kind, hits, element, ailment, all, acc; } Move;
+typedef struct { u8 power, kind, hits, element, ailment, all, acc, id; } Move;
 
 // 15 à 2E : livres, sceaux et armes
 static const Move OURS[26] = {
-    { 0x32, K_CURE, 1, 8, 0, 0, 100 }, { 0, K_HEAL, 1, 0, 0, 0, 100 }, { 0, K_LIFE, 1, 8, 0, 0, 100 }, { 0x19, K_MAGIC9, 1, 0x80, 0, 1, 100 },
-    { 0x87, K_MAGIC3, 1, 0x40, 0, 0, 100 }, { 0x55, K_MAGIC3, 1, 0x20, 0, 0, 100 }, { 0xEB, K_MAGIC3, 1, 0x10, 0, 0, 100 }, { 0xB4, K_MAGIC3, 1, 0x50, 0, 0, 100 },
-    { 0x8C, K_MAGIC9, 1, 0, 0, 1, 100 }, { 0xAA, K_MAGIC9, 1, 0x80, 0, 1, 100 }, { 0xC8, K_MAGIC9, 1, 0x20, 0, 1, 100 },
-    { 0x0A, K_SWORD, 1, 0, 0, 0, 100 }, { 0x5A, K_SWORD, 1, 0, 0, 0, 100 }, { 0xFA, K_SWORD, 1, 0, 0, 0, 100 },
-    { 0x12, K_AXE, 1, 4, 0, 0, 91 }, { 0x7D, K_AXE, 1, 4, 0, 0, 91 }, { 0xD2, K_AXE, 1, 4, 0, 0, 91 },
-    { 0x05, K_CLAW, 1, 0, 0x24, 0, 82 }, { 0x4B, K_CLAW, 1, 0, 0x3E, 0, 82 }, { 0xA0, K_CLAW, 1, 0, 0x7E, 0, 82 },
-    { 0x0E, K_BOMB, 1, 2, 0, 1, 100 }, { 0x19, K_BOMB, 1, 2, 0, 1, 100 }, { 0x24, K_BOMB, 1, 2, 0, 1, 100 },
-    { 0xC8, K_AXE, 1, 4, 0, 0, 100 }, { 0x50, K_SHOT, 1, 1, BLIND, 0, 100 }, { 0x28, K_SHOT, 1, 1, 0x24, 0, 100 },
+    { 0x32, K_CURE, 1, 8, 0, 0, 100, 0 }, { 0, K_HEAL, 1, 0, 0, 0, 100, 0 }, { 0, K_LIFE, 1, 8, 0, 0, 100, 0 }, { 0x19, K_MAGIC9, 1, 0x80, 0, 1, 100, 0 },
+    { 0x87, K_MAGIC3, 1, 0x40, 0, 0, 100, 0 }, { 0x55, K_MAGIC3, 1, 0x20, 0, 0, 100, 0 }, { 0xEB, K_MAGIC3, 1, 0x10, 0, 0, 100, 0 }, { 0xB4, K_MAGIC3, 1, 0x50, 0, 0, 100, 0 },
+    { 0x8C, K_MAGIC9, 1, 0, 0, 1, 100, 0 }, { 0xAA, K_MAGIC9, 1, 0x80, 0, 1, 100, 0 }, { 0xC8, K_MAGIC9, 1, 0x20, 0, 1, 100, 0 },
+    { 0x0A, K_SWORD, 1, 0, 0, 0, 100, 0 }, { 0x5A, K_SWORD, 1, 0, 0, 0, 100, 0 }, { 0xFA, K_SWORD, 1, 0, 0, 0, 100, 0 },
+    { 0x12, K_AXE, 1, 4, 0, 0, 91, 0 }, { 0x7D, K_AXE, 1, 4, 0, 0, 91, 0 }, { 0xD2, K_AXE, 1, 4, 0, 0, 91, 0 },
+    { 0x05, K_CLAW, 1, 0, 0x24, 0, 82, 0 }, { 0x4B, K_CLAW, 1, 0, 0x3E, 0, 82, 0 }, { 0xA0, K_CLAW, 1, 0, 0x7F, 0, 82, 0 },
+    { 0x0E, K_BOMB, 1, 2, 0, 1, 100, 0 }, { 0x19, K_BOMB, 1, 2, 0, 1, 100, 0 }, { 0x24, K_BOMB, 1, 2, 0, 1, 100, 0 },
+    { 0xC8, K_AXE, 1, 4, 0, 0, 100, 0 }, { 0x50, K_SHOT, 1, 1, BLIND, 0, 100, 0 }, { 0x28, K_SHOT, 1, 1, 0x24, 0, 100, 0 },
 };
 static const u8 OUR_SOUND[26] = { 0x14, 0x15, 0x15, 0x0B, 0x0D, 0x0E, 0x0F, 0x0C, 0x10, 0x13, 0x11, 2, 2, 2, 0x0A, 0x0A, 0x0A, 3, 3, 3, 0x3E, 0x3E, 0x3E, 0x0A, 9, 9 };
 // chances de chacune des 6 attaques, + soin et guérison ; 0x80 : jouée en premier
@@ -373,8 +373,7 @@ static void hurt(Unit *u, s32 damage, u16 defense)
     char s[44], t[8];
     s32 n = damage - (defense > 255 ? 255 : defense);
     if (n < 1) n = 1;
-    if (n > 9999) n = 9999;
-    show_count(u, n);
+    show_count(u, n > 9999 ? 9999 : n);
     u->hp = n >= u->hp ? 0 : u->hp - n;
     u->status &= ~ASLEEP;
     if (!u->hp && !is_foe(u)) u->status |= FALLEN;
@@ -416,107 +415,202 @@ static void afflict(Unit *u, u8 what)
         }
 }
 
-static s32 typed(const Unit *t, const Move *m, s32 d)           // résistances puis faiblesses
+// Les règles qui suivent sont celles de 02:8FA8 à 02:A008, famille d'attaque par famille d'attaque. Un tirage va de 0 à 100 inclus.
+static u8 d101(void) { return rnd(101); }
+static s16 odds_hit, crit_max;                  // chance de toucher et seuil du coup critique de l'attaque en cours (02:97D9)
+
+static bool roll(const Unit *u, const Unit *t, const Move *m)
 {
-    u8 r = t->resist >> 8;
-    if (m->element == 0x50) { if ((r & 0x50) == 0x50) d /= 2; if ((t->weak & 0x50) == 0x50) d *= 2; return d; }
-    if (r & m->element) d /= 2;
-    if (t->weak & m->element) d *= 2;
+    s16 h, c = 0;
+    if (is_foe(u) == is_foe(t) && !(u->status & CONFUSED)) { odds_hit = 100; crit_max = 0; d101(); d101(); return TRUE; }
+    switch (m->kind)
+    {
+        case K_PUNCH: h = u->acc; c = 5; break;
+        case K_SWORD: h = (((u->att + u->spd) >> 3) + 75 + m->acc) / 3 + u->acc / 3; c = 8; break;
+        case K_AXE: h = ((u->att >> 2) + 75 + m->acc) / 3 + u->acc / 3; c = 2; break;
+        case K_CLAW: h = ((u->spd >> 2) + 75 + m->acc) / 3 + u->acc / 3; c = 16; break;
+        case K_BOMB: h = m->acc; break;
+        case K_SHOT: h = ((u->spd >> 2) + 75 + m->acc) / 3 + u->acc / 3; c = 20; break;
+        case K_PHYS1: case K_PHYS2: h = ((u->spd >> 2) + 75 + u->acc) >> 1; c = 5; break;
+        case K_PHYS3: case K_PHYS4: case K_AIL1: case K_PHYS5: h = ((u->att >> 2) + 75 + u->acc) >> 1; c = 5; break;
+        case K_PHYS6: h = (((u->att + u->spd) >> 3) + 75 + m->acc + u->acc) >> 1; break;
+        case K_PHYS7: h = u->acc; break;
+        case K_MULTIPLY: h = 90; break;
+        case K_PHYS9: h = 99; c = 48; break;    // une curiosité de l'original : le seuil n'y est pas réglé, et il vaut 48
+        default: h = ((u->mag >> 2) + 75 + m->acc) >> 1;
+    }
+    if (h > 99) h = 99;
+    if (u->status & BLIND) h >>= 1;
+    // un monstre moins fort que sa cible touche selon l'esquive de celle-ci
+    if (is_foe(u) && u->level < t->level && !(is_foe(t) && t->f - foe_data >= 0x42))
+        h = 100 - (m->kind == K_PHYS8 || (m->kind >= K_MAGIC3 && m->kind < K_PHYS1) ? t->meva : t->eva);
+    odds_hit = h; crit_max = c;
+    return h >= d101();
+}
+static bool half_roll(void) { return (odds_hit >> 1) >= d101(); }
+
+static u16 defense(const Unit *t) { u16 d = t->def; return t->guard ? (d * 2 > 250 ? 250 : d * 2) : d; }
+static u16 ward(const Unit *t) { u16 d = t->mag + t->mdef; if (t->guard) d *= 2; return d > 255 ? 255 : d; }
+
+// 9BED : ce que la cible encaisse à moitié, puis le coup critique ; turned : un mort-vivant que l'on veut vider de sa vie
+static s32 resisted(const Unit *u, const Unit *t, const Move *m, s32 d, bool *turned)
+{
+    u8 r = (t->resist >> 8) & m->element;
+    if (r)
+    {
+        if (m->element & 8) { if (turned) *turned = TRUE; }
+        else if (m->element == 0x50) { if (r != 0x50) return d; d /= 2; }
+        else d /= 2;
+    }
+    if (m->all || (!is_foe(u) && m->kind >= K_MAGIC1 && m->kind <= K_CURE)) return d;
+    if (crit_max >= d101()) { d *= 2; say("Critical hit!", 25); }
     return d;
 }
 
-static s16 chance(const Unit *u, const Unit *t, const Move *m, s16 *crit)
+static s32 weakened(const Unit *t, const Move *m, s32 d)        // 9B39 : seulement les monstres
 {
-    s16 h, c = 0;
-    switch (m->kind)
-    {
-        case K_SWORD: h = ((u->att + u->spd) / 8 + 75 + m->acc) / 3 + u->acc / 3; c = 8; break;
-        case K_AXE: h = (u->att / 4 + 75 + m->acc) / 3 + u->acc / 3; c = 2; break;
-        case K_CLAW: h = (u->spd / 4 + 75 + m->acc) / 3 + u->acc / 3; c = 10; break;
-        case K_SHOT: h = (u->spd / 4 + 75 + m->acc) / 3 + u->acc / 3; c = 14; break;
-        case K_PHYS1: case K_PHYS2: h = (u->spd / 4 + 75 + m->acc) / 2; c = 5; break;
-        case K_PHYS3: case K_PHYS4: case K_AIL1: case K_PHYS5: h = (u->att / 4 + 75 + m->acc) / 2; c = 5; break;
-        case K_PUNCH: h = u->acc; c = 5; break;
-        case K_PHYS6: h = ((u->att + u->spd) / 8 + 75 + m->acc + u->acc) / 2; break;
-        case K_PHYS7: h = u->acc; break;
-        default: h = (u->mag / 4 + 75 + m->acc) / 2;
-    }
-    if (h > 100) h = 100;
-    if (u->status & BLIND) h /= 2;
-    if (!is_foe(t) && u->level < t->level) h = 100 - t->eva;
-    *crit = c;
-    return h;
+    u8 w = t->weak & m->element;
+    return is_foe(t) && (m->element == 0x50 ? w == 0x50 : w != 0) ? d * 2 : d;
 }
 
-static u16 defense(const Unit *t) { u16 d = t->def; return t->guard ? (d * 2 > 250 ? 250 : d * 2) : d; }
+static s32 net(s32 d, u16 def) { d -= def; return d < 1 ? 1 : d; }
 
-// Une action sur une cible ; split : nombre de cibles qui se partagent les dégâts
+// 99FC : certains monstres rendent le coup, ou punissent qui les touche à la main
+static void touched(Unit *u, Unit *t, const Move *m, s32 d)
+{
+    static const u8 STING[4] = { STONE, POISON, PARALYZED, CONFUSED };     // bits 80 à 10
+    u8 trait = is_foe(t) ? t->f->trait & 0xF8 : 0;
+    if (!trait || DOWN_(t) || DOWN_(u) || (m->element & 1) || m->all || is_foe(u) || (m->kind >= K_MAGIC1 && m->kind <= K_CURE)) return;
+    if (!roll(u, t, m)) return;
+    if (trait & 8)
+    {
+        d = d * (d101() + 10) / 100 - u->def;
+        if (d <= 0) return;
+        say2(t->name, " strikes back!", 35);
+        hurt(u, d, 0);
+    }
+    else for (u16 i = 0; i < 4; i++) if (trait & (0x80 >> i)) { say2(t->name, " retaliates!", 35); afflict(u, STING[i]); return; }
+}
+
+// 9C9B : tous les points de vie d'un coup, sauf si la cible y résiste
+static bool doomed(const Unit *t) { return !(t->resist & 0x80); }
+
 static void strike(Unit *u, Unit *t, const Move *m, u16 split)
 {
-    s16 crit, hit = chance(u, t, m, &crit);
-    bool hits = (s16) rnd(100) < hit;
-    s32 d = 0, body = u->max / (is_foe(u) && u->f - foe_data >= 0x40 ? 80 : 8);
-    u16 def = defense(t);
-    bool friend = is_foe(u) == is_foe(t);
+    static const char *const MISS = "Missed!", *const NOTHING = "No effect.";
+    bool friend = is_foe(u) == is_foe(t) && !(u->status & CONFUSED);
+    bool hits = roll(u, t, m), turned = FALSE, special = is_foe(t) && (t->f->trait & 4);
+    s32 body = u->max >> 3, d;
+    if (is_foe(u) && u->f - foe_data >= 0x44) body /= 10;       // les plus gros monstres ont trop de points de vie pour qu'ils comptent en entier
+    s32 blow = ((s32) u->att + m->power + body) * 3 / 2;
     switch (m->kind)
     {
         case K_CURE:
-            if (!friend || (t->resist & 0x800)) { d = (s32) (u->mag + m->power) * 3 / split; hurt(t, typed(t, m, d), t->mdef); return; }
+            if (!friend && !is_foe(u))
+            {
+                if (!hits) { say(MISS, 35); return; }
+                if (t->weak & m->element) { d = ((s32) u->mag + m->power) * 6 / split; hurt(t, d, ward(t)); return; }
+                if (special) { say(NOTHING, 35); return; }
+            }
             mend(t, (s32) (u->mag * 3 / 2 + m->power) * t->max / 100 / split);
             return;
         case K_HEAL:
-            if (DOWN_(t) && (t->status & FALLEN)) break;
-            t->status = 0; if (is_foe(t)) show_foe(t); say2(t->name, " feels better.", 45);
+            if (friend)
+            {
+                if (t->status & FALLEN) { say(NOTHING, 35); return; }
+                t->status = 0; if (is_foe(t)) show_foe(t);
+                say2(t->name, " feels better.", 45);
+                return;
+            }
+            if (is_foe(u))
+            {
+                if (!half_roll()) { say(MISS, 35); return; }
+                if (doomed(t)) hurt(t, t->hp, 0); else afflict(t, m->ailment);        // le regard qui pétrifie tue sur le coup, sauf si l'on résiste à la mort
+                return;
+            }
+            if (!hits) { say(MISS, 35); return; }
+            if (special || (t->status & 0x7F) == 0x7F) { say(NOTHING, 35); return; }
+            { u8 a; do a = 1 << rnd(7); while (t->status & a); if (t->resist & a) say(NOTHING, 35); else afflict(t, a); }        // au hasard
             return;
         case K_LIFE:
-            if (!friend) { if ((t->resist & 0x800) && hits) { t->hp = 0; dissolve(t); t->status |= FALLEN; show_foe(t); say2(t->name, " vanishes!", 45); return; } break; }
-            t->status = 0; t->hp = t->max; say2(t->name, " is back on its feet!", 45);
+            if (friend) { t->status = 0; t->hp = t->max; say2(t->name, " is back on its feet!", 45); return; }
+            if (special || t->level > u->level) { say(NOTHING, 35); return; }
+            if (!hits || (is_foe(u) && !half_roll())) { say(MISS, 35); return; }
+            if (doomed(t)) hurt(t, t->hp, 0); else say(NOTHING, 35);
             return;
-        case K_BLAST: hurt(t, u->max + m->power, def); u->hp = 0; u->status |= FALLEN; if (is_foe(u)) show_foe(u); return;
+        case K_BLAST:
+            d = u->max + m->power;
+            u->hp = 0; u->status |= FALLEN; if (is_foe(u)) show_foe(u);
+            hurt(t, d, defense(t));
+            return;
         case K_DRAIN_STAT:
-            if (!hits) { say("Missed!", 35); return; }
-            {
-                u8 *s[4] = { &t->att, &t->def, &t->spd, &t->mag }, *p = s[(m->power >> 5) & 3];
-                static const char *const WHAT[4] = { "'s attack drops!", "'s defense drops!", "'s speed drops!", "'s magic drops!" };
-                *p = (u16) *p * (100 - ((m->power >> 4) & 3) * 25) / 100;
-                if (m->power & 15) hurt(t, 30 * (m->power & 15), def);
-                say2(t->name, WHAT[(m->power >> 5) & 3], 45);
-            }
+        {
+            u8 *s[4] = { &t->att, &t->def, &t->spd, &t->mag }, k = m->power >> 6, plus = is_foe(t) ? 0 : t->c[C_BONUS + k];
+            static const char *const WHAT[4] = { "'s attack drops!", "'s defense drops!", "'s speed drops!", "'s magic drops!" };
+            if (!hits) { say(MISS, 35); return; }
+            hurt(t, 30 * (m->power & 15) / split, defense(t));
+            if (DOWN_(t)) return;
+            s16 v = *s[k] - plus - ((m->power >> 4) & 3) * 25;
+            *s[k] = (v < 0 ? 0 : v) + plus;
+            say2(t->name, WHAT[k], 45);
             return;
-        case K_PUNCH: d = (u->att + u->spd) * 2; break;
-        case K_SWORD: case K_AXE: case K_CLAW: d = (u->att + u->spd + m->power) * 2; break;
-        case K_BOMB: d = m->power * 12 / split; hits = TRUE; crit = 0; break;
-        case K_SHOT: d = (u->spd * 2 + m->power) * 2; break;
-        case K_MAGIC1: case K_MAGIC3: d = (s32) (u->mag + m->power) * 3 / split; def = t->mdef; hits = TRUE; break;
-        case K_MAGIC9: d = (s32) (u->mag + m->power) * 9 / split; def = t->mdef; hits = TRUE; break;
-        case K_PHYS1: d = (u->att + m->power + body / 2) * 2 / split; break;
-        case K_PHYS2: case K_PHYS3: case K_PHYS4: d = (u->att + m->power + body) * 3 / 2 / split; break;
-        case K_AIL1: case K_PHYS5: case K_PHYS6: d = (u->att + m->power + body) * 3 / 4 / split; break;
+        }
+        case K_PUNCH:
+            if (!hits) { say(MISS, 35); return; }
+            d = resisted(u, t, m, (u->att + u->spd) * 2, NULL);
+            break;
+        case K_SWORD: case K_AXE: case K_CLAW: case K_SHOT:
+            if (!hits) { say(MISS, 35); return; }
+            d = (m->kind == K_SHOT ? u->att * 2 + m->power : u->att + u->spd + m->power) * 2;
+            d = weakened(t, m, resisted(u, t, m, d, NULL));
+            break;
+        case K_BOMB: d = weakened(t, m, m->power * 18 / split); break;
+        case K_MAGIC1: case K_MAGIC3: case K_MAGIC9:
+            d = ((s32) u->mag + m->power) * (m->kind == K_MAGIC9 ? 9 : 3) / split;
+            d = weakened(t, m, resisted(u, t, m, d, NULL));
+            hurt(t, d, ward(t));
+            return;
+        case K_PHYS1: d = resisted(u, t, m, ((s32) u->att + m->power + body / 2) * 2, NULL) / split; break;
+        case K_PHYS2: case K_PHYS3: case K_PHYS4: d = resisted(u, t, m, blow, NULL) / split; break;
+        case K_AIL1:                            // la mort, ou rien
+            if (!hits || !half_roll()) { say(MISS, 35); return; }
+            if (doomed(t)) hurt(t, t->hp, 0); else { hurt(t, blow / 2, defense(t)); if (!DOWN_(t)) say2(t->name, " resists death.", 35); }
+            return;
+        case K_PHYS5: d = blow / 2 / split; break;
+        case K_PHYS6:                           // un état, sans dégâts : seule la résistance de la cible l'arrête
+            if (special) say(NOTHING, 35);
+            else if (m->ailment & ~(t->resist | t->status)) afflict(t, m->ailment);
+            else say(NOTHING, 35);
+            return;
         case K_PHYS7: case K_PHYS8:
         {
-            u16 n = 0;
-            for (u16 i = 0; i < m->hits; i++) if ((s16) rnd(100) < hit) n++;
-            hits = n > 0;
-            d = (s32) (u->att + m->power + u->spd) * n;
-            if (m->kind == K_PHYS7) d /= 2;
+            u16 n = hits;
+            for (u16 i = 1; i < m->hits; i++) n += roll(u, t, m);
+            if (!n) { say(MISS, 35); return; }
+            d = m->kind == K_PHYS7 ? ((s32) u->att + u->spd + m->power) * n : blow / 2 * n / 2;
+            d = resisted(u, t, m, d, NULL);
             break;
         }
-        case K_PHYS9: d = (u->att + m->power + body) * 3 / 4; break;
-        case K_PURE1: case K_PURE2: d = m->power * 8; hits = TRUE; crit = 0; break;
+        case K_PHYS9:                           // vole la vie ; un mort-vivant la vole à son tour
+            d = net(resisted(u, t, m, blow / 2, &turned), defense(t));
+            if (turned) { hurt(u, d, 0); mend(t, d * d101() / 100); return; }
+            if (d > t->hp) d = t->hp;
+            hurt(t, d, 0);
+            if (t->level <= u->level) mend(u, d * d101() / 100);
+            return;
+        case K_PURE1: case K_PURE2:
+            hurt(t, resisted(u, t, m, net(m->power * 8, defense(t)), NULL), 0);
+            afflict(t, m->ailment);
+            if (m->id == 0xD0) mend(u, 1000);   // les derniers grands monstres reprennent des forces
+            return;
         default: say("Nothing happens.", 35); return;
     }
-    if (!hits) { say("Missed!", 35); return; }
-    d = typed(t, m, d);
-    if ((s16) rnd(100) < crit) { d *= 2; say("Critical hit!", 25); }
-    // les attaques d'état des monstres (gaz, regard...) ne blessent que si elles ont une puissance
-    if (d && !(is_foe(u) && !m->power && m->ailment)) hurt(t, d, def);
-    if (m->kind == K_PHYS9) mend(u, d / 2);
-    if (m->ailment && !DOWN_(t))
-    {
-        s16 h = m->kind == K_AIL1 || m->kind == K_PHYS5 || m->kind == K_PHYS6 ? hit / 2 : hit;
-        if (!is_foe(u) && m->kind == K_CLAW) { if ((s16) rnd(100) < h / 2) { u8 a = 0; while (!(a & m->ailment)) a = 1 << rnd(8); afflict(t, a); } }
-        else if ((s16) rnd(100) < h) afflict(t, m->ailment);
-    }
+    // la défense, les dégâts, puis ce qui s'ensuit
+    d = net(d, defense(t));
+    hurt(t, d, 0);
+    if (m->id == 0x8A && !DOWN_(u)) mend(u, 200);
+    if (!DOWN_(t) && m->ailment && (m->kind == K_SHOT || ((m->kind == K_CLAW || m->kind == K_PHYS5) && !special && half_roll()))) afflict(t, m->ailment);
+    touched(u, t, m, d);
 }
 
 // ---------------------------------------------------------------- tours
@@ -556,18 +650,19 @@ static void foe_turn(Unit *u)
     u8 id = s[1 + k];
     if (id < 0x40 || id >= 0x40 + ATTACKS) return;
     const AttackData *a = &attack_data[id - 0x40];
-    Move m = { a->power, a->kind, a->hits, a->element, a->ailment, a->all, 100 };
+    Move m = { a->power, a->kind, a->hits, a->element, a->ailment, a->all == 2 ? rnd(2) : a->all, a->acc, id };
     char line[44];
     strcpy(line, u->name); strcat(line, ": "); strcat(line, item_name[id]); strcat(line, "!");
     sfx(a->sound);
     for (u16 i = 0; i < 2; i++) { light(u, TRUE); pause(3); light(u, FALSE); pause(3); }
     say(line, 24);
     u8 e = a->fx ? a->fx : 0x16;
-    if (m.kind == K_CURE || m.kind == K_HEAL) { effect1(m.kind == K_CURE ? 0x23 : 0x24, u); strike(u, u, &m, 1); return; }
+    if (m.kind == K_CURE) { effect1(0x23, u); strike(u, u, &m, 1); return; }
+    if (m.kind == K_HEAL) for (k = 0; k < n_foes; k++) if (!DOWN_(&foes[k]) && foes[k].status) { effect1(0x24, &foes[k]); strike(u, &foes[k], &m, 1); return; }
     if (m.kind == K_MULTIPLY)
     {
         for (k = 0; k < n_foes; k++)
-            if (DOWN_(&foes[k]) && foes[k].f == u->f) { foes[k].hp = foes[k].max; foes[k].status = 0; show_foe(&foes[k]); say("It multiplied!", 45); return; }
+            if (DOWN_(&foes[k]) && foes[k].f == u->f) { foes[k].hp = u->hp; foes[k].status = u->status; show_foe(&foes[k]); say("It multiplied!", 45); return; }
         say("Nothing happens.", 35);
         return;
     }
@@ -584,7 +679,7 @@ static void do_move(Unit *u, u8 id, Unit *t, bool all)
     Unit *l[3];
     const Move *m = &OURS[id - 0x15];
     char line[44];
-    static const Move BARE = { 0, K_PUNCH, 1, 0, 0, 0, 100 };
+    static const Move BARE = { 0, K_PUNCH, 1, 0, 0, 0, 100, 0 };
     u8 *ammo = ammo_of(u->c, id), sound = OUR_SOUND[id - 0x15];
     strcpy(line, u->name); strcat(line, ": "); strcat(line, item_name[id]);
     u8 e = id == 0x1E ? 0x21 : id + 0x0E;       // le météore de l'original est dessiné par le décor : ici, ceux des monstres
@@ -604,7 +699,11 @@ static void do_move(Unit *u, u8 id, Unit *t, bool all)
     u16 n = alive(foes, n_foes, l);
     if (!n) return;
     if (all || m->all) { effect(e, l, n); for (u16 i = 0; i < n; i++) strike(u, l[i], m, n); return; }
-    if (!t || DOWN_(t)) t = l[rnd(n)];
+    if (!t || DOWN_(t))
+    {
+        t = l[0];                               // le plus mal en point (02:A497)
+        for (u16 i = 1; i < n; i++) if (l[i]->hp < t->hp) t = l[i];
+    }
     effect1(e, t);
     strike(u, t, m, 1);
 }
@@ -627,14 +726,41 @@ static void mate_turn(Unit *u)
     use_move(u, w >= 0x20 && w < 0x2F ? w : 0x20, NULL, FALSE);
 }
 
-static bool turn_starts(Unit *u)                // poison, sommeil, paralysie
+// 02:88E0 : une chance de se remettre, mais le tour est perdu quand même ; la confusion, elle, laisse agir
+static bool turn_starts(Unit *u)
 {
     if (DOWN_(u)) return FALSE;
-    if (u->status & ASLEEP) { if (rnd(3)) { say2(u->name, " is asleep.", 35); return FALSE; } u->status &= ~ASLEEP; }
-    if (u->status & PARALYZED) { if (rnd(3)) { say2(u->name, " can't move.", 35); return FALSE; } u->status &= ~PARALYZED; }
-    return TRUE;
+    if (!(u->status & (PARALYZED | ASLEEP | CONFUSED))) return TRUE;
+    if ((u->status & PARALYZED) && d101() < 20) u->status &= ~PARALYZED;
+    if ((u->status & ASLEEP) && d101() < 30) u->status &= ~ASLEEP;
+    if ((u->status & CONFUSED) && d101() < 40) u->status &= ~CONFUSED;
+    if (u->status & PARALYZED) { say2(u->name, " can't move.", 35); return FALSE; }
+    if (u->status & ASLEEP) { say2(u->name, " is asleep.", 35); return FALSE; }
+    if (u->status & CONFUSED) return TRUE;
+    say2(u->name, " feels better.", 35);
+    return FALSE;
 }
-static void turn_ends(Unit *u) { if (!DOWN_(u) && (u->status & POISON)) { say2(u->name, " suffers from poison.", 30); hurt(u, u->max / 16, 0); } }
+static void poison(Unit *u)                      // 02:886B, à la fin de chaque tour
+{
+    s32 d = u->max / 20;
+    if (DOWN_(u) || !(u->status & POISON) || !d) return;
+    say2(u->name, " suffers from poison.", 30);
+    hurt(u, d > 99 ? 99 : d, 0);
+}
+
+// 02:A654 : il ne sait plus qui frapper ; une fois sur deux, un sort plutôt que son arme
+static void stagger(Unit *u)
+{
+    Unit *at[5];
+    u8 id = u->c[C_WEAPON], known[8];
+    u16 n = 0, k = alive(team, n_team, at);
+    k += alive(foes, n_foes, at + k);
+    if (id < 0x20 || id > 0x2E) id = 0x20;
+    for (u8 i = 0x18; i < 0x20; i++) if (knows(u, i) && u->c[C_MP + mp_kind(i)]) known[n++] = i;
+    if (n && !(u->status & SILENCE) && rnd(2)) id = known[rnd(n)];
+    say2(u->name, " is confused!", 35);
+    use_move(u, id, at[rnd(k)], FALSE);
+}
 
 // ---------------------------------------------------------------- commandes du joueur
 
@@ -938,6 +1064,10 @@ static bool flees(u8 formation, u8 round)
     return (u8) (them - roll) < us;
 }
 
+#ifdef TEST_HOOK
+vu16 test_move;
+#endif
+
 static bool fight(u8 group, u8 back)
 {
     static u8 before[sizeof g.main];
@@ -996,13 +1126,17 @@ again:
             if (!turn_starts(u)) continue;
             if (!is_foe(u)) { u16 p = u - team; cmd = plan[p].cmd; cmd_id = plan[p].id; cmd_all = plan[p].all; cmd_at = plan[p].at; }
             if (is_foe(u)) foe_turn(u);
+            else if (u->status & CONFUSED) stagger(u);
             else if (u != team && !mate) mate_turn(u);
-            else if ((u == team && !acts) || (u->status & CONFUSED)) { if (u->status & CONFUSED) { say2(u->name, " is confused!", 35); if (!rnd(3)) u->status &= ~CONFUSED; } }
+            else if (u == team && !acts) ;
             else if (cmd == C_RUN) ;
             else if (cmd == C_ITEM) use_item(u);
+#ifdef TEST_HOOK
+            else if (test_move) use_move(u, test_move, &foes[0], FALSE);
+#endif
             else if (cmd == C_FIGHT) use_move(u, cmd_id, cmd_at, cmd_all);
-            if (!ran) turn_ends(u);
         }
+        for (u16 k = 0; k < n_team + n_foes && !ran && alive(foes, n_foes, l) && alive(team, n_team, l); k++) poison(k < n_team ? &team[k] : &foes[k - n_team]);
         if (ran) { sfx(0x14); say("Got away!", 50); put_back(); music(song); return FALSE; }
         if (!alive(team, n_team, l))
         {

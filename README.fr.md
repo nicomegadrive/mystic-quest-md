@@ -77,6 +77,7 @@ actions, pour comparer images, vitesses, dégâts, coffres et dialogues. En vien
 - la vitesse de marche, de saut et des scènes, les villageois qui se promènent ;
 - les messages de victoire, avec leur durée ;
 - la disposition des combats, l'ombre des monstres volants, les attaques surprises, l'ordre des tours et la réussite des fuites ;
+- les règles de combat, lues dans le code d'origine : dégâts, coups critiques, états, soins, ripostes, avec les mêmes chiffres dans les deux jeux ;
 - le contenu de tous les coffres et l'effet des dialogues sur l'histoire.
 
 ## Vérifié par un robot
@@ -124,6 +125,14 @@ et le fonctionnement sur une vraie console ne sont donc pas vérifiés.
 - `tools/setup.py` enchaîne les étapes, `tools/build.py` compile.
 
 L'option `--png` écrit aussi une image de chaque zone dans `out/zones/`.
+
+## Désassemblage
+
+- `disasm/mystic_quest.cdl` : le code repéré dans la ROM (39 046 instructions). Dans [DiztinGUIsh](https://github.com/diztools/diztinguish),
+  créez un projet avec votre ROM américaine 1.1, puis importez ce fichier comme CDL BizHawk. Il ne contient que des marques, aucune donnée du jeu.
+- `disasm/labels.csv` : les noms des routines reprises dans ce portage, à importer dans la fenêtre des étiquettes.
+
+Point de départ : le désassemblage DiztinGUIsh du projet ffmq-info, complété de 4 218 instructions aux endroits où il s'interrompait.
 
 ## Crédits
 

@@ -1973,6 +1973,9 @@ void do_action(u16 w)
                 }
                 if (n == 4 || n == 6) { o->on = 0; if (o->type == OBJ_BATTLE) g.beaten[g.area] |= 1UL << (v & 15); }
                 if (n == 7) obj_look(o, 8);     // les bras levés, jusqu'au geste suivant
+                if (n == 8) o->on = 1;          // revient, après avoir été caché (01:BF01, BF1D)
+                if (n == 9) o->on = 0;
+                if (n == 11) { bubble(o, 3, 0x38, TRUE, 20); sfx(0x10); bubble(o, 3, 0x3A, TRUE, 45); }      // une idée ! (01:BF3B)
                 break;
             case 0x4B: case 0x4C: case 0x4D: case 0x4E: obj_step(o, t - 0x4B, o->face, n); break;
             default: obj_step(o, (t - 0x47) & 3, o->face, n);        // sans se retourner
@@ -2036,7 +2039,7 @@ void do_action(u16 w)
         case 0x0F: if (has(0x23, 3)) swing_axe(TRUE); else swing_sword(); break_it(0xB8CD, A_CUT, hx + DX[facing], hy + DY[facing]); break;
         case 0x16: case 0x17: case 0x18: case 0x19: case 0x1A: case 0x1B: case 0x1C: case 0x1D: special_exit(t - 0x16); break;
         case 0x20:
-            if (v == 0) quake();
+            if (v == 0 || v == 0x0B) quake();
             else if (v == 2) flash(10);
             else if (v >= 3 && v <= 5) { dark = TRUE; PAL_fadeOutAll(16, FALSE); }
             else if (v >= 6 && v <= 8) { PAL_fadeInAll(pal_now, 16, FALSE); dark = FALSE; }
