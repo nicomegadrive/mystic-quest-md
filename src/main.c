@@ -477,7 +477,7 @@ u16 ui_color(void)
 
 #define UI_ATTR(k) TILE_ATTR_FULL(PAL3, 1, 0, 0, TILE_UI + (k))
 // Une tuile de l'interface, dans la fenêtre du bas ou dans celle d'un dialogue
-static void ui_put(u16 attr, u16 x, u16 y)
+void ui_put(u16 attr, u16 x, u16 y)
 {
     if (pane < 0) VDP_setTileMapXY(WINDOW, attr, x, y - ui_lift);
     else VDP_setTileMapXY(BG_A, attr, (x + (cam_x >> 3)) & 63, (y + ((cam_y + talks[pane].top) >> 3)) & 63);

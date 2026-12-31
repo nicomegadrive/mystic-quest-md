@@ -79,14 +79,14 @@ extern const GlowData glow_data[];
 extern const FxData fx_data[];
 extern const u8 fx_script[], *const act_data;
 extern const u16 tool_tiles, fx_image[][4];
-extern const u32 *const tool_gfx, *const digit_gfx, *const fx_gfx;
+extern const u32 *const tool_gfx, *const digit_gfx, *const state_gfx, *const fx_gfx;
 extern const BackData back_data[];
 extern const u8 field_back[], glyph_code[], icon_line[];
 extern const u16 icon_pal[], ui_tiles, place_blocks, places;
 extern const u8 lava_ink[4];                                                 // couleurs empruntées par la lave du volcan : orange, celle qui change, blanc, contour
 extern const u32 *const ui_gfx, *const glyph_gfx, *const icon_gfx, *const place_gfx;
 extern const PlaceData place_data[];
-extern const u32 *const party_gfx[30];
+extern const u32 *const party_gfx[35];
 extern const u16 party_pal[];
 extern const u32 sfx_pos[];
 extern const u16 sfx_len[];

@@ -53,10 +53,12 @@ static bool is_foe(const Unit *u) { return u->f != NULL; }
 
 // ---------------------------------------------------------------- écran
 
-enum { P_FACE, P_SIDE, P_KNEEL, P_BACK, P_STRIKE, P_DOWN, POSES };       // les six images de 02:E187
+enum { P_FACE, P_SIDE, P_KNEEL, P_BACK, P_STRIKE, P_DOWN, P_STONE, POSES };       // les six images de 02:E187, et une en gris
 #define TILE_FX     (TILE_UI - 72 - 128)        // deux images d'effet de 64x64, une affichée pendant que l'autre se charge
 #define TILE_DIGIT  (TILE_FX - 10)
+#define TILE_STATE  (TILE_DIGIT - 21)           // icônes des états
 
+static u16 state_clock;
 static s16 rise[2];                             // le personnage avance d'un pas pour agir (02:F37A)
 static u8 stance[2];
 static u16 shadow_tile;
@@ -69,6 +71,39 @@ static void feet(const Unit *u, s16 *x, s16 *y) // milieu et bas d'un combattant
 {
     if (is_foe(u)) { *x = (u->x + (u->f->w >> 1)) << 3; *y = (u->y + u->f->h) << 3; }
     else { *x = home(u) + 8; *y = 146; }
+}
+
+// L'état le plus grave d'un personnage, dessiné près de lui (relevé sur la SNES) : numéro de tuile depuis A6, miroir, décalage
+static u16 put_state(u16 n, const Unit *u, s16 x, s16 y)
+{
+    typedef struct { u8 t, flip; s8 x, y; } Piece;
+    static const Piece MUTE[2][4] = { { { 0, 0, 0, -13 }, { 1, 0, 8, -13 }, { 0, 1, 16, -13 }, { 2, 0, 8, -5 } }, { { 3, 0, 0, -13 }, { 4, 1, 8, -13 }, { 3, 1, 16, -13 }, { 2, 0, 8, -5 } } },
+        BUBBLE[4][2] = { { { 19, 0, -4, -9 }, { 255, 0, 0, 0 } }, { { 19, 0, -4, -9 }, { 19, 0, 17, 0 } }, { { 20, 0, -4, -9 }, { 19, 0, 17, 0 } }, { { 20, 0, 17, 0 }, { 255, 0, 0, 0 } } },
+        ASK[4][3] = { { { 255, 0, 0, 0 } }, { { 5, 0, -14, -14 }, { 6, 0, -14, -6 }, { 7, 0, -6, -6 } }, { { 8, 0, 6, -14 }, { 9, 0, 6, -6 }, { 255, 0, 0, 0 } }, { { 7, 1, 15, -6 }, { 10, 0, 23, -14 }, { 11, 0, 23, -6 } } },
+        SNORE[4][2] = { { { 255, 0, 0, 0 } }, { { 14, 0, 8, -8 }, { 255, 0, 0, 0 } }, { { 14, 0, 8, -8 }, { 14, 0, 16, -12 } }, { { 14, 0, 16, -12 }, { 255, 0, 0, 0 } } },
+        SPARK[2][4] = { { { 17, 0, -6, 0 }, { 18, 0, -6, 8 }, { 17, 1, 13, 0 }, { 18, 1, 13, 8 } }, { { 17, 0, -8, 0 }, { 18, 0, -8, 8 }, { 17, 1, 15, 0 }, { 18, 1, 15, 8 } } };
+    const Piece *p;
+    u16 k, t = state_clock;
+    if (DOWN_(u)) return n;
+    if (u->status & PARALYZED) { p = SPARK[t & 1]; k = 4; }
+    else if (u->status & ASLEEP) { p = SNORE[(t >> 5) & 3]; k = 2; }
+    else if (u->status & CONFUSED) { p = ASK[(t >> 5) & 3]; k = 3; }
+    else if (u->status & POISON) { p = BUBBLE[(t >> 4) & 3]; k = 2; }
+    else if (u->status & BLIND) return n;       // il se retourne, c'est tout
+    else if (u->status & SILENCE) { p = MUTE[(t >> 6) & 1]; k = 4; }
+    else return n;
+    for (; k-- && p->t != 255; p++, n++) VDP_setSpriteFull(n, x + p->x, y + p->y, SPRITE_SIZE(1, 1), TILE_ATTR_FULL(PAL2, 1, 0, p->flip, TILE_STATE + p->t), n + 1);
+    return n;
+}
+
+static u8 pose_of(u16 k)
+{
+    u8 s = team[k].status;
+    if (s & FALLEN) return P_DOWN;
+    if (s & STONE) return P_STONE;
+    if (s & PARALYZED) return stance[k];
+    if (s & ASLEEP) return P_DOWN;
+    return (s & (BLIND | CONFUSED | POISON)) == BLIND && stance[k] == P_BACK ? P_FACE : stance[k];
 }
 
 static void draw(void)
@@ -88,9 +123,22 @@ static void draw(void)
         VDP_setSpriteFull(n, x, y, SPRITE_SIZE(4, 4), TILE_ATTR_FULL(PAL2, 1, fx.flip >> 1, fx.flip & 1, fx.tile + (q << 4)), n + 1);
         n++;
     }
-    for (u16 k = 0; k < n_team; k++, n++)
-        VDP_setSpriteFull(n, home(&team[k]) + bump[k], 130 - rise[k], SPRITE_SIZE(2, 2),
-                          TILE_ATTR_FULL(PAL3, 1, 0, 0, team[k].tile + ((DOWN_(&team[k]) ? P_DOWN : stance[k]) << 2)), n + 1);
+    state_clock++;
+    for (u16 k = 0; k < n_team; k++)
+    {
+        s16 x = home(&team[k]), y = 130 - rise[k] + bump[k];
+        u16 pose = pose_of(k), t = TILE_ATTR_FULL(PAL3, 1, 0, 0, team[k].tile + (pose << 2));
+        n = put_state(n, &team[k], x, y);
+        // au repos, les jambes changent de côté toutes les seize images (02:F347)
+        if ((pose == P_BACK || pose == P_FACE) && !rise[k] && !(team[k].status & PARALYZED) && (state_clock & 16))
+        {
+            VDP_setSpriteFull(n, x, y, SPRITE_SIZE(1, 1), t, n + 1); n++;
+            VDP_setSpriteFull(n, x + 8, y, SPRITE_SIZE(1, 1), t + 2, n + 1); n++;
+            VDP_setSpriteFull(n, x, y + 8, SPRITE_SIZE(1, 1), (t + 3) | TILE_ATTR_HFLIP_MASK, n + 1); n++;
+            VDP_setSpriteFull(n, x + 8, y + 8, SPRITE_SIZE(1, 1), (t + 1) | TILE_ATTR_HFLIP_MASK, n + 1); n++;
+        }
+        else { VDP_setSpriteFull(n, x, y, SPRITE_SIZE(2, 2), t, n + 1); n++; }
+    }
     for (u16 k = 0; k < n_foes; k++) if (foes[k].flies && foes[k].shown && foes[k].hp > 0 && !DOWN_(&foes[k]))
     {
         VDP_setSpriteFull(n, ((foes[k].x + (foes[k].f->w >> 1)) << 3) - 16, 114, SPRITE_SIZE(4, 1), TILE_ATTR_FULL(PAL3, 0, 0, 0, shadow_tile), n + 1);
@@ -132,7 +180,7 @@ static void effect(u8 e, Unit **t, u16 n)
     {
         s16 x, y;
         feet(t[i], &x, &y);
-        fx.x[i] = x - 32; fx.y[i] = y - 64 + (is_foe(t[i]) ? 0 : 12);
+        fx.x[i] = x - 32; fx.y[i] = y - 64 + (is_foe(t[i]) ? 0 : 32);         // sur le personnage lui-même (mesuré sur la SNES)
         if (fx.y[i] < 0) fx.y[i] = 0;
     }
     PAL_setColors(33, f->pal + 1, 7, DMA_QUEUE);
@@ -164,7 +212,12 @@ static void effect(u8 e, Unit **t, u16 n)
     fx.image = NULL;
     shades(0);
     shake(0);
-    if (!any) effect(0x3F, t, n);               // rien que des éclairs de couleur sur SNES : un choc
+    if (any) return;
+    // aucune image dans l'original : le personnage touché recule sous le coup (relevé image par image)
+    static const u8 RECOIL[15] = { 8, 8, 8, 0, 0, 0, 4, 4, 0, 0, 2, 2, 0, 0, 1 };
+    if (is_foe(t[0])) { effect(0x3F, t, n); return; }
+    for (u16 i = 0; i < 15; i++) { for (u16 k = 0; k < n; k++) bump[t[k] - team] = RECOIL[i]; pause(1); }
+    for (u16 k = 0; k < n; k++) bump[t[k] - team] = 0;
 }
 static void effect1(u8 e, Unit *t) { effect(e, &t, 1); }
 
@@ -224,11 +277,10 @@ static void light(Unit *u, bool on)
 
 static void status_lines(void)
 {
-    static const char MARK[8] = { 'S', 'B', 'P', 'C', 'Z', 'X', 'R', 'K' };
+    static const char *const WORD[8] = { "silence", "blind", "poison", "confusion", "sleep", "paralyze", "petrify", "fatal" };
     for (u16 k = 0; k < n_team; k++)
     {
         Unit *u = &team[k];
-        char s[9];
         u16 x = k ? 22 : 2;
         u8 w = u->c[C_WEAPON];
         if (u == team) w = WEAPON;
@@ -236,9 +288,11 @@ static void status_lines(void)
         ui_tile(UI_LEV, 3, x + 9, 24); box_num(u->level, x + 12, 24, 2);
         if (w >= 0x20 && w < 0x2F) ui_small(k, w, x + 15, 24);
         box_text("HP", x, 25); ui_gauge(u->hp > 0 ? u->hp : 0, u->max, x + 3, 25, 11);
-        strcpy(s, "    ");
-        for (u16 i = 0, n = 0; i < 8 && n < 4; i++) if ((u->status >> i) & 1) s[n++] = MARK[i];
-        box_text(s, x, 26);
+        // l'état le plus grave, en rouge sur le bord de la fenêtre, comme sur SNES
+        s16 i = 7;
+        while (i >= 0 && !((u->status >> i) & 1)) i--;
+        const char *s = i < 0 ? "" : WORD[i];
+        for (u16 c = 0; c < 9; c++) if (*s) ui_put(TILE_ATTR_FULL(PAL2, 1, 0, 0, TILE_FONT_INDEX + *s++ - 32), x + c, 27); else ui_put(TILE_ATTR_FULL(PAL3, 1, 1, 0, TILE_UI + 5), x + c, 27);
         box_num(u->hp > 0 ? u->hp : 0, x + 4, 26, 4); box_text("/", x + 8, 26); box_num(u->max, x + 9, 26, 4);
         if (ammo_of(u->c, w)) box_num(*ammo_of(u->c, w), x + 15, 26, 2); else box_text("  ", x + 15, 26);
     }
@@ -263,7 +317,7 @@ static void say2(const char *a, const char *b, u16 time) { char s[44]; strcpy(s,
 
 static void flash(Unit *u, u16 n)
 {
-    if (!is_foe(u)) { for (u16 i = 0; i < 8; i++) { bump[u - team] = (i & 1) ? 3 : -3; pause(2); } bump[u - team] = 0; return; }
+    if (!is_foe(u)) return;                     // son recul a déjà montré le coup
     while (n--) { light(u, TRUE); pause(3); light(u, FALSE); pause(3); }
 }
 
@@ -466,7 +520,7 @@ static void foe_turn(Unit *u)
     sfx(a->sound);
     for (u16 i = 0; i < 2; i++) { light(u, TRUE); pause(3); light(u, FALSE); pause(3); }
     say(line, 24);
-    u8 e = a->fx ? a->fx : 0x3F;
+    u8 e = a->fx ? a->fx : 0x16;
     if (m.kind == K_CURE || m.kind == K_HEAL) { effect1(m.kind == K_CURE ? 0x23 : 0x24, u); strike(u, u, &m, 1); return; }
     if (m.kind == K_MULTIPLY)
     {
@@ -775,6 +829,9 @@ static void setup(u8 formation, u8 back)
     foe_pal[0] = 0;
     PAL_setColors(16, foe_pal, 16, CPU);
     VDP_loadTileData(digit_gfx, TILE_DIGIT, 10, DMA);
+    VDP_loadTileData(state_gfx, TILE_STATE, 21, DMA);
+    static const u16 HUES[8] = { 0xA4A, 0xE0E, 0x48E, 0x222, 0xE64, 0xEEE, 0, 0x00E };       // violet, magenta, orange, contour, bleu, blanc, fond noir, rouge
+    PAL_setColors(40, HUES, 8, CPU);
     count.left = 0; fx.image = NULL;
     PAL_setColors(48, party_pal, 16, CPU);
     PAL_setColor(62, ui_color());

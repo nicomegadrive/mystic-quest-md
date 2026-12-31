@@ -99,7 +99,7 @@ Reports are welcome.
 - Instruments are FM equivalents, not the original samples; the SNES echo is only suggested. After a battle, the area's music starts over.
 - Some ambient sounds (doors, footsteps, falls) are missing.
 - Story scene effects are drawn (earthquakes, flashes, crystals, boss deaths, lava, the walking tree...), within the console's limits: coarser fades, mosaic in 8-pixel squares.
-- In battle, Quake only shakes the screen, Meteor uses the monsters' meteors, and the final boss's own attacks use a plain hit effect.
+- In battle, Quake only shakes the screen, Meteor uses the monsters' meteors, and a few boss attacks (Pazuzu's shield, spider webs, the final boss's own moves) only knock the character back.
 - Colors are approximated: the Mega Drive shows 61 colors at once out of 512. Transparency is computed in advance.
 - The transition mosaic has two pixel sizes instead of growing smoothly, and loading an area takes a little longer.
 - A dialogue window does not dim when the other character speaks.

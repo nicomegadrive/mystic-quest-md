@@ -76,6 +76,7 @@ void ui_gauge(u32 v, u32 max, u16 x, u16 y, u16 w);
 void ui_icon(u8 item, u16 x, u16 y);                    // menus seulement : icon_open a chargé les images
 void icon_open(void);
 u16 ui_color(void);                                     // couleur des fenêtres
+void ui_put(u16 attr, u16 x, u16 y);
 #define TILE_UI     (TILE_FONT_INDEX - 64)
 enum { UI_AUTO = 6, UI_MANUAL = 8, UI_LEV = 11, UI_WHITE = 14, UI_BLACK = 18, UI_WIZARD = 22, UI_GAUGE = 26, UI_END = 35, UI_DOT = 38, UI_CORNER = 39, UI_ICONS = 44 };
 void ui_small(u16 slot, u8 item, u16 x, u16 y);

@@ -352,6 +352,13 @@ def moves(rom):
         e = np.bincount(t.ravel(), minlength=8); e[0] = 0; edge = int(t[t > 0][0]) if e.any() else 0
         out[i][t == edge] = screens.BLACK
     c.append('const u32 *const digit_gfx = (const u32 *)(moves_bin + %d);' % put(pack4(out)))
+    # états en combat (09:FDAD, tuiles A6 à BA) : aux couleurs 8 à 13 de la palette des effets
+    ic = ffmq.tiles3bpp(rom.at(9, 0xFDAD, 24 * 21)); st = np.zeros_like(ic)
+    VIOLET, MAGENTA, ORANGE, DARK, BLUE, WHITE = range(8, 14)
+    for first, last, m in ((0xA6, 0xAA, {1: VIOLET, 3: VIOLET}), (0xAB, 0xB1, {1: DARK, 4: ORANGE}), (0xB2, 0xB4, {1: DARK, 3: BLUE, 6: WHITE}), (0xB7, 0xB8, {1: DARK, 3: BLUE}), (0xB9, 0xBA, {4: MAGENTA, 5: MAGENTA})):
+        for t in range(first - 0xA6, last - 0xA5):
+            for a, b in m.items(): st[t][ic[t] == a] = b
+    c.append('const u32 *const state_gfx = (const u32 *)(moves_bin + %d);' % put(pack4(st)))
     c.append('const u8 *const act_data = moves_bin + %d;' % put(rom.at(0, 0xF13C, 0x930)))
     used, scripts_, imgs, rows = {}, [], [], []
     for n in range(motion.N_FX):
@@ -484,8 +491,12 @@ def party(rom, areas, spool):
         for px, pal in two:
             lut = np.array([0] + [no[col[tuple(int(v) for v in pal[c])]] if tuple(int(v) for v in pal[c]) in col else 0 for c in range(1, 8)], np.uint8)
             at.append(spool.add(sprite_block(lut[px])))
+        # changé en pierre : de dos, en gris
+        px, pal = two[3]; grey = [min(range(len(slots)), key=lambda i: sum((a - v) ** 2 for a in slots[i])) + 1 for v in (1, 4, 7)]
+        lut = np.array([0] + [grey[0 if l < 60 else 1 if l < 150 else 2] for l in (sum(int(v) * 8 * w for v, w in zip(pal[c], (3, 6, 1))) / 10 for c in range(1, 8))], np.uint8)
+        at.append(spool.add(sprite_block(lut[px])))
     words = [0] + [md(c) for c in slots] + [0] * (11 - len(slots)) + [0x0CE] + INK
-    return 'const u32 *const party_gfx[30] = { %s };\nconst u16 party_pal[16] = { %s };' % (
+    return 'const u32 *const party_gfx[35] = { %s };\nconst u16 party_pal[16] = { %s };' % (
         ', '.join('(const u32 *)(sprites_bin + %d)' % x for x in at), ', '.join('0x%03X' % x for x in words))
 
 
