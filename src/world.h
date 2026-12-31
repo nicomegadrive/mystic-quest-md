@@ -16,7 +16,7 @@
 typedef struct { u16 w, h, ntiles, loop; const u8 *cells; const u32 *tiles; const u16 *meta, *meta_b; const u8 *prop; } MapData;     // meta_b : les blocs du second plan, parfois à demi éclairés
 extern const u32 *const pose_gfx[][9];
 typedef struct { const u32 *frame[8]; u16 n, pal, pose; } GfxData;                 // haut, droite, bas, gauche : 2 images chacun
-typedef struct { u8 x, y, type, gfx, facing, layer, solid, person, push, top, flag, value, pace, roam; } ObjData;    // top : on passe dessus, ou le grappin s'y accroche
+typedef struct { u8 x, y, type, gfx, facing, layer, solid, person, push, top, flag, value, pace, roam, speed; } ObjData;    // top : on passe dessus, ou le grappin s'y accroche
 typedef struct { u8 x, y, value; } ExitData;                            // cases à événement
 typedef struct { u8 area, x, y, facing, place; } TeleData;
 typedef struct { u8 area, flag, map; const u32 *wet; u16 wet_pal, pal[64]; } AltData;            // autres couleurs une fois un drapeau levé
@@ -26,6 +26,7 @@ typedef struct {
     u16 live; u8 nlive; u16 glow; u8 nglow;                             // tuiles et couleurs animées
     u8 flow; s8 flowx, flowy;                                           // défilement du second plan
     const u32 *wet; u16 wet_pal;                                        // jambes du héros vues à travers l'eau ou le sable (huit images de deux tuiles), et leur palette
+    u16 cast[3];                                                        // couleurs ajoutées pour les personnages dans les palettes du décor, un bit chacune
     u8 ink[2][8];                                                       // couleurs des gestes du héros et des outils
     u16 pal[64];
 } AreaData;

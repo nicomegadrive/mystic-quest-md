@@ -107,7 +107,7 @@ class Obj:
         self.sprite = r[6] & 127
         k = ((r[2] & 0xC0) >> 1 | r[4] & 31) * 2
         self.motion, self.attr = rom.at(0x0B, 0x87E4 + k, 2)
-        self.motion &= 63
+        self.motion, self.speed = self.motion & 63, self.motion >> 6      # allure de marche, dans les scènes comme en promenade
 
 
 class Area:

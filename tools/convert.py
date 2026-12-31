@@ -1,7 +1,7 @@
 """usage : python3 tools/convert.py ROM.sfc [--png]
 Convertit la ROM SNES de Final Fantasy Mystic Quest (US) en données Mega Drive dans src/ (data.s, data.c, data.h, bin/).
 --png : dessine aussi chaque zone, avec les couleurs Mega Drive, dans out/zones/."""
-import collections, os, struct, sys
+import itertools, collections, os, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import colorconv, ffmq, motion, music, revision, screens, scripts, title
@@ -214,6 +214,8 @@ def sprite_palette(rom, spr, objs, hero, glow=(), mixes=()):
             if c: use[p, int(c)] += int(n) * w
     keys = sorted(use)
     col = dict(zip(keys, map(tuple, to_md([spr.pal[p][c] for p, c in keys], [use[k] for k in keys], [p for p, c in keys]))))
+    for p, c in keys:                                   # un contour presque noir reste gris foncé : le bleu marine de la Mega Drive se verrait trop
+        if 0 < max(spr.pal[p][c]) <= 8: col[p, c] = colorconv.GEN[int(((colorconv.GEN_LAB - colorconv.cielab([float(v) * 255 / 31 for v in spr.pal[p][c]])) ** 2).sum(1).argmin())]
     w = collections.Counter()
     for k in keys: w[col[k]] += use[k]
     for rgb, some in mixes:                             # les jambes vues à travers l'eau
@@ -243,6 +245,62 @@ def sprite_palette(rom, spr, objs, hero, glow=(), mixes=()):
                 lut[p][c] = min(near, key=lambda i: float((((colorconv.cielab([colorconv.DAC[v] for v in near[i]]) - a) * gray) ** 2).sum()))
     for i, c in enumerate(own): keep.append(md(col[5, c])); lut[5][c] = len(keep); lut['glow', c] = 48 + len(keep)
     return [0] + keep + [0] * (11 - len(keep)) + [0x0CE] + INK, lut
+
+
+def lend(spr, objs, hero, bgw, spare, moving, apart):
+    """Un personnage peut prendre une palette du décor : celle dont les couleurs lui vont, ou qui a des places libres (spare), remplies ici dans bgw.
+    Chaque palette SNES va là où l'écart total est le plus petit, la dernière ligne restant au héros ;
+    apart : palettes qui ne prennent rien au décor, qui va s'assombrir sans elles. -> {image: (écart, ligne, couleurs)}"""
+    kinds = {(o.sprite, o.motion, o.pal): o for o in objs}
+    use = collections.defaultdict(lambda: np.full(8, 2.0))
+    for o in kinds.values():
+        for f in ([(f, 0) for f in range(4)] if o.motion < 5 else [()]): use[o.pal] += np.bincount(spr.object(o, *f).ravel(), minlength=8)[:8] / (4 if o.motion < 5 else 1)
+    use[7] = use[7] + np.bincount(hero.ravel(), minlength=8)[:8]
+    for u in use.values(): u[0] = 0
+    pals = sorted(p for p in use if p != 7)
+    lab = {p: colorconv.cielab([[float(v) * 255 / 31 for v in c] for c in spr.pal[p]]) for p in use}
+    md3 = {p: [None] + [tuple(c) for c in to_md([spr.pal[p][c] for c in range(1, 8)], list(use[p][1:]))] for p in use}
+    see = lambda c: colorconv.cielab([colorconv.DAC[v] for v in c])
+    near = {p: [colorconv.GEN[int(((colorconv.GEN_LAB - l) ** 2).sum(1).argmin())] for l in lab[p]] for p in use}
+    memo = {}
+
+    def line(k, group):
+        """(écart, couleurs ajoutées) si ces palettes vont dans la ligne k"""
+        if (k, group) in memo: return memo[k, group]
+        want = np.concatenate([lab[p][1:] for p in group]) if group else np.zeros((0, 3)); w = np.concatenate([use[p][1:] for p in group]) if group else np.zeros(0)
+        if k == 3: have, room = [(0, 0, 0), (7, 7, 7)], 11
+        else: have, room = [c for i, c in enumerate(bgw[k]) if i and i not in spare[k] and k * 16 + i not in moving], len(spare[k])
+        dist = ((want[:, None] - np.stack([see(c) for c in have])[None]) ** 2).sum(-1).min(1) if have else np.full(len(want), 9.0)
+        if k < 3:
+            for i, p in enumerate(group):
+                if p in apart: dist[7 * i:7 * i + 7] = 9
+        more = []
+        for _ in range(room if group else 0):
+            best = min(({q[p][c] for q in (md3, near) for p in group for c in range(1, 8)} - set(more)), key=lambda c: float((np.minimum(dist, ((want - see(c)) ** 2).sum(1)) * w).sum()), default=None)
+            if best is None: break
+            new = np.minimum(dist, ((want - see(best)) ** 2).sum(1))
+            if ((dist - new) * w).sum() < 1e-6: break
+            dist = new; more.append(best)
+        memo[k, group] = float((dist * w).sum()), more
+        return memo[k, group]
+
+    best = None
+    for way in itertools.product((3, 0, 1, 2)[:len(bgw) + 1], repeat=len(pals)):
+        group = [tuple(p for p, k in zip(pals, way) if k == n) for n in range(3)] + [(7,) + tuple(p for p, k in zip(pals, way) if k == 3)]
+        e = sum(line(k, g)[0] for k, g in enumerate(group) if k == 3 or g)
+        if best is None or e < best[0] - 1e-6: best = e, way, group
+    out = {}
+    for k in range(3):
+        if not best[2][k]: continue
+        for i, c in zip(spare[k], line(k, best[2][k])[1]): bgw[k][i] = c
+        mine = spare[k][:len(line(k, best[2][k])[1])]
+        for p in best[2][k]:
+            full = [i for i in range(1, 16) if i in mine or (i not in spare[k] and p not in apart and k * 16 + i not in moving)]
+            dist = ((lab[p][:, None] - np.stack([see(bgw[k][i]) for i in full])[None]) ** 2).sum(-1); at = dist.argmin(1)
+            lut = np.array([0] + [full[at[c]] for c in range(1, 8)], np.uint8)
+            for q in kinds:
+                if q[2] == p: out[q] = float((use[p] * dist.min(1)).sum() / use[p].sum()), k, lut
+    return out
 
 
 def blend(spr, m, block, dark):
@@ -287,10 +345,10 @@ def battles(rom, names):
                 if k is None: k = at[t.tobytes()] = len(tiles); tiles.append(t)
                 row.append(k)
             maps.append(row)
-        # les petits monstres ont une image « blessé » complète, les grands seulement les morceaux qui changent
+        # une image « blessé » ne donne que les morceaux qui changent
         flat, prev = [], [0] * len(maps[0])
         for r in maps:
-            prev = [(b if m.w > 6 else 0) if v == 0xFFFF else v for v, b in zip(r, prev)]
+            prev = [b if v == 0xFFFF else v for v, b in zip(r, prev)]
             flat += prev
         o = len(data)
         data += struct.pack('>%dH' % len(flat), *flat)
@@ -608,19 +666,9 @@ def main():
         lent, fixed = {}, not steam(a) and not any(act == 0x24 for _, _, act in ffmq.area_actions(rom, a.id)) and a.id
         moving = {k for k in d['pal'].glow.values()}
         bgw = [[(w >> 1 & 7, w >> 5 & 7, w >> 9 & 7) for w in l] for l in d['pal'].words]
-        for o in {(o.sprite, o.motion, o.pal): o for o in shown}.values():
-            if not fixed or (o.pal == 5 and sg): continue
-            n = np.bincount(spr.object(o).ravel(), minlength=8); n[0] = 0; best = None
-            want = colorconv.cielab([[float(v) * 255 / 31 for v in c] for c in spr.pal[o.pal]])
-            for k, l in enumerate(bgw):
-                ok = [i for i in range(1, len(l)) if k * 16 + i not in moving]
-                have = colorconv.cielab([[colorconv.DAC[v] for v in l[i]] for i in ok])
-                dist = ((want[:, None] - have[None]) ** 2).sum(-1); at_ = dist.argmin(1)
-                e = float((n * dist.min(1)).sum() / max(n.sum(), 1))
-                used = {ok[at_[c]] for c in range(1, 8) if n[c]}
-                if len(used) < sum(n > 0) - 1: continue           # des couleurs confondues : le dessin se perd
-                if best is None or e < best[0]: best = e, k, np.array([0] + [ok[at_[c]] for c in range(1, 8)], np.uint8)
-            if best and best[0] < 0.006: lent[o.sprite, o.motion, o.pal] = best
+        spare = [[] if a.bg and bgs[a.bg][0] & 7 in (2, 6) else [i for i in range(1, 16) if not w[i] and not any(w[i:])] for w in d['pal'].words]      # le second plan vient d'une autre carte : on n'y touche pas
+        if fixed: lent = lend(spr, [o for o in shown if not (o.pal == 5 and sg)], hero, bgw, spare, moving, {o.pal for o in shown if o.motion == 53 and a.id in (22, 42, 64, 89)})        # les salles des cristaux
+        cast = [sum(1 << i for i in s if w[i] != (0, 0, 0)) for s, w in zip(spare, bgw)] + [0] * (3 - len(bgw))
         mixes = []                                      # 01:8E86 ; prop 0x7x : le héros s'y enfonce
         if a.bg and bgs[a.bg][0] >> 4 in (1, 3) and any(m.prop[c & 127][0] & 0x70 == 0x70 for c in np.unique(m.cells)):
             tints = [None] + [v for _, v, act in ffmq.area_actions(rom, a.id) if act == 0x24]
@@ -654,7 +702,7 @@ def main():
                             gest = c_pose.index(p)
                     c_gfx.append((at + [at[0]] * (8 - n), n, loan[1] if loan else 3, gest)); tiles += 4 * n
                 g = gfx[k]
-            c_objs.append((min(o.x, 63), min(o.y, 63), o.type, g, o.facing, o.layer, int(o.solid), int(o.motion < 5), int(o.push), int(o.top), o.flag, o.value, pace(o), int(o.motion == 1)))
+            c_objs.append((min(o.x, 63), min(o.y, 63), o.type, g, o.facing, o.layer, int(o.solid), int(o.motion < 5), int(o.push), int(o.top), o.flag, o.value, pace(o), int(o.motion < 5 and not o.attr >> 6), o.speed))
         e0 = a.first_exit
         b = bgs[a.bg]
         mode, kind = b[0] >> 4, b[0] & 7
@@ -664,7 +712,7 @@ def main():
             elif kind == 1 and not b[1] & 0x80: back = 2
             elif kind in (2, 6): back = 3
         if not a.id: back = 4                           # les nuages
-        words = lines(a, d) + words
+        words = [md(w) for l in bgw for w in l] + ([] if a.map else place_pal) + words          # bgw : le décor, et les couleurs ajoutées pour les personnages
         def legs(n, words):
             k, px, e = wet_legs(mixes[n], words, moving)
             print('eau : zone %d, palette %d, écart %.4f' % (a.id, k, e))
@@ -682,7 +730,7 @@ def main():
         for k, t in sg.items():
             if ('glow', k) in lut: track(lut['glow', k], t)
         way = ((0, 1), (-1, 0), (0, -1), (1, 0))[b[3] & 3] if a.bg and kind == 4 else (0, 0)    # 0B:8659 : le second plan défile
-        c_areas.append(dict(live=(l0, len(c_live) - l0), glow=(w0, len(c_glow) - w0), flow=(b[2], *way), ink=(lut[7], lut[6]), map=no, wet=wet, name=a.name, words=words, g0=g0, ng=len(gfx) + 1, o0=o0, no=len(c_objs) - o0,
+        c_areas.append(dict(live=(l0, len(c_live) - l0), glow=(w0, len(c_glow) - w0), flow=(b[2], *way), ink=(lut[7], lut[6]), cast=cast, map=no, wet=wet, name=a.name, words=words, g0=g0, ng=len(gfx) + 1, o0=o0, no=len(c_objs) - o0,
                             e0=e0, ne=len(c_exits) - e0, back=back, arg=(b[1] & 127) if back == 1 else bm,
                             px=b[2] if back == 2 else 0, py=b[3] if back == 2 else b[2] if back == 3 else 0, mode=mode, spawn=spawn[a.id], fight=a.raw[4] & 31, turn=(a.raw[7] >> 6) + 1))
         vram = max(vram, d['n'] + 32 + tiles)
@@ -749,8 +797,8 @@ def main():
     for e in c_exits: c.append('    { %s },' % ', '.join(map(str, e)))
     c.append('};\nconst AreaData area_data[AREAS] = {')
     for i, a in enumerate(c_areas):
-        c.append('    { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, (const u32 *)(sprites_bin + %d), %d, { %s },\n      { %s } },' % (
-            a['map'], a['name'], areas[i].raw[5] & 31, a['g0'], a['ng'], a['o0'], a['no'], a['e0'], a['ne'], areas[i].raw[6] & 31, a['back'], a['arg'], a['px'], a['py'], a['mode'], *a['spawn'], a['fight'], a['turn'], *a['live'], *a['glow'], *a['flow'], *a['wet'], ', '.join('{ %s }' % ', '.join(map(str, t)) for t in a['ink']),
+        c.append('    { %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, (const u32 *)(sprites_bin + %d), %d, { %s }, { %s },\n      { %s } },' % (
+            a['map'], a['name'], areas[i].raw[5] & 31, a['g0'], a['ng'], a['o0'], a['no'], a['e0'], a['ne'], areas[i].raw[6] & 31, a['back'], a['arg'], a['px'], a['py'], a['mode'], *a['spawn'], a['fight'], a['turn'], *a['live'], *a['glow'], *a['flow'], *a['wet'], ', '.join(map(str, a['cast'])), ', '.join('{ %s }' % ', '.join(map(str, t)) for t in a['ink']),
             ', '.join('0x%03X' % x for x in a['words'])))
     q = lambda s: '"' + s.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\f', '\\f').replace('?', '\\?') + '"'
     c.append('};\nconst AltData alt_data[] = {')

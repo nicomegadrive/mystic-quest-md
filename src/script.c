@@ -213,7 +213,7 @@ static bool native(u16 a)
         case 0x878A: give_scripted(); return TRUE;
         case 0x8162: M(0x1090) = 0xFF; M(0x10A1) = 0xFF; return TRUE;   // le compagnon s'en va
         case 0x8678: message("Empty!"); return TRUE;
-        case 0x855B: { char t[24]; flush(); strcpy(t, mate_name()); strcat(t, " joined!"); message(t); return TRUE; }
+        case 0x855B: { char t[24]; flush(); strcpy(t, mate_name()); strcat(t, " joined!"); joined(t); return TRUE; }
         case 0x8000: case 0x85EE: case 0x86C2: return TRUE;             // effets d'écran
         case 0x8DAA: case 0x8DAC: acc = ask(); return TRUE;
         case 0x8383: emit_str(item_name[(u8) acc]); return TRUE;

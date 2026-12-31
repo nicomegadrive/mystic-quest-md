@@ -262,6 +262,7 @@ static u16 put_places(u16 n)
 #define TILE_ACT    (TILE_UI - 160)
 #define ACT(a)      (act_data + (a) - 0xF13C)
 static u8 pose = NONE8;
+static bool shove;                              // il pousse quelque chose
 static bool away;                               // 5690 : la caméra part, le héros reste où il est (stay_x, stay_y)
 static s16 stay_x, stay_y;
 static struct { u8 on, tile, attr; s16 x, y; } tool_part[8];
@@ -334,6 +335,13 @@ static void sprites(void)
     if (iris < 0) for (u16 i = 0; i < n_obj; i++) if (obj[i].py > py) n = put_object(n, i, attr);
     s16 hero_x = (away ? stay_x : px) - cam_x, hero_y = (away ? stay_y : py) - cam_y - lift;
     if (area->mode == 4 && ((box_rows && hero_y > FIELD_H - 12 - (s16) (box_rows << 3)) || covered(hero_y))) ;
+    else if (visible && shove)                  // arc-bouté : ses propres images, un pas toutes les huit
+    {
+        static const u8 LEAN[4][2][4] = { { { 0x1C, 0x1D, 0x1E, 0x1F }, { 0x1C, 0x1D, 0x9F, 0x9E } }, { { 0x99, 0x98, 0x9B, 0x9A }, { 0x95, 0x94, 0x97, 0x96 } },
+                                          { { 0x10, 0x11, 0x93, 0x92 }, { 0x10, 0x11, 0x12, 0x13 } }, { { 0x18, 0x19, 0x1A, 0x1B }, { 0x14, 0x15, 0x16, 0x17 } } };
+        const u8 *q = LEAN[facing][(step_anim >> 3) & 1];
+        for (u16 i = 0; i < 4; i++) n = put_part(n, hero_x + ((i & 1) << 3), hero_y + ((i >> 1) << 3), q[i] & 0x7F, q[i] & 0x80 ? 0x40 : 0);
+    }
     else if (visible && pose != NONE8)
     {
         const u8 *q = ACT(0xF13C + (pose << 3));
@@ -357,7 +365,7 @@ static void sprites(void)
         for (u16 i = 0; i < n_obj && n < 76; i++) if (obj[i].py > py) n = put_object(n, i, attr);
     }
     for (u16 i = 0; i < n_obj && n < 77; i++) if (obj[i].py <= py) n = put_object(n, i, attr);
-    if (lift > 8 && n < 77) { n = mark(n, 2, px - cam_x, py - cam_y + 9, 0); n = mark(n, 2, px - cam_x + 8, py - cam_y + 9, TILE_ATTR_HFLIP_MASK); }
+    if (lift > 8 && n < 77 && !talks[0].on) { n = mark(n, 2, px - cam_x, py - cam_y + 9, 0); n = mark(n, 2, px - cam_x + 8, py - cam_y + 9, TILE_ATTR_HFLIP_MASK); }
     if (!g.area) n = put_places(n);
     if (n) VDP_setSpriteLink(n - 1, 0); else { VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0); n = 1; }
     VDP_updateSprites(n, DMA_QUEUE);
@@ -418,7 +426,13 @@ static void roam(void)
     {
         Obj *o = &obj[i];
         if (!o->roam || !o->on) continue;
-        if (o->left) { o->px += DX[o->face]; o->py += DY[o->face]; if (!--o->left) wrap_object(o); continue; }
+        if (o->left)                            // 01:AC1F : un, deux ou quatre pixels à la fois, selon l'allure
+        {
+            u16 v = o->speed > 2 ? 4 : 1 << o->speed;
+            o->px += DX[o->face] * (s16) v; o->py += DY[o->face] * (s16) v;
+            if (!(o->left -= v)) wrap_object(o);
+            continue;
+        }
         if (random() & 15) continue;
         u8 d = random() & 3;
         s16 x = o->x + DX[d], y = o->y + DY[d];
@@ -476,10 +490,15 @@ u16 ui_color(void)
 }
 
 #define UI_ATTR(k) TILE_ATTR_FULL(PAL3, 1, 0, 0, TILE_UI + (k))
+// Dans les menus, les cadres à icônes sont noirs : une seconde copie des 160 tuiles, le fond (14) devenu noir (13)
+#define TILE_DARK (TILE_BG + 256)
+static u16 ui_dark;
+void ui_black(bool on) { ui_dark = on ? TILE_UI - TILE_DARK : 0; }
+
 // Une tuile de l'interface, dans la fenêtre du bas ou dans celle d'un dialogue
 void ui_put(u16 attr, u16 x, u16 y)
 {
-    if (pane < 0) VDP_setTileMapXY(WINDOW, attr, x, y - ui_lift);
+    if (pane < 0) VDP_setTileMapXY(WINDOW, attr - ui_dark, x, y - ui_lift);
     else VDP_setTileMapXY(BG_A, attr, (x + (cam_x >> 3)) & 63, (y + ((cam_y + talks[pane].top) >> 3)) & 63);
 }
 void ui_tile(u16 k, u16 n, u16 x, u16 y) { while (n--) ui_put(UI_ATTR(k++), x++, y); }
@@ -494,11 +513,11 @@ void ui_frame(u16 x, u16 y, u16 w, u16 h)
         ui_tile(0, 1, x, y); ui_tile(1, 1, x, b); ui_tile(2, 1, r, y); ui_tile(3, 1, r, b);
         return;
     }
-    VDP_fillTileMapRect(WINDOW, UI_ATTR(5), x + 1, y - up, w - 2, 1);
-    VDP_fillTileMapRect(WINDOW, UI_ATTR(5) | 0x1000, x + 1, b - up, w - 2, 1);
-    VDP_fillTileMapRect(WINDOW, UI_ATTR(4), x, y + 1 - up, 1, h - 2);
-    VDP_fillTileMapRect(WINDOW, UI_ATTR(4) | 0x0800, r, y + 1 - up, 1, h - 2);
-    VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL3, 1, 0, 0, TILE_FONT_INDEX), x + 1, y + 1 - up, w - 2, h - 2);
+    VDP_fillTileMapRect(WINDOW, UI_ATTR(5) - ui_dark, x + 1, y - up, w - 2, 1);
+    VDP_fillTileMapRect(WINDOW, UI_ATTR(5) + 0x1000 - ui_dark, x + 1, b - up, w - 2, 1);
+    VDP_fillTileMapRect(WINDOW, UI_ATTR(4) - ui_dark, x, y + 1 - up, 1, h - 2);
+    VDP_fillTileMapRect(WINDOW, UI_ATTR(4) + 0x0800 - ui_dark, r, y + 1 - up, 1, h - 2);
+    VDP_fillTileMapRect(WINDOW, TILE_ATTR_FULL(PAL3, 1, 0, 0, TILE_FONT_INDEX) - ui_dark, x + 1, y + 1 - up, w - 2, h - 2);
     ui_tile(0, 1, x, y); ui_tile(1, 1, x, b); ui_tile(2, 1, r, y); ui_tile(3, 1, r, b);
 }
 
@@ -509,7 +528,26 @@ void ui_gauge(u32 v, u32 max, u16 x, u16 y, u16 w)
     while (w--) { u16 n = full > 8 ? 8 : full; ui_tile(UI_GAUGE + n, 1, x++, y); full -= n; }
 }
 
-void icon_open(void) { VDP_loadTileData(icon_gfx, TILE_BG, 256, DMA); PAL_setColors(0, icon_pal, 48, CPU); }
+void icon_open(void)
+{
+    vu16 *data = (vu16 *) VDP_DATA_PORT;
+    u16 part[16];
+    VDP_loadTileData(icon_gfx, TILE_BG, 256, DMA);
+    PAL_setColors(0, icon_pal, 48, CPU);
+    VDP_setAutoInc(2);
+    for (u16 t = 0; t < 160; t++)
+    {
+        *((vu32 *) VDP_CTRL_PORT) = VDP_READ_VRAM_ADDR((u32) (TILE_UI + t) << 5);
+        for (u16 i = 0; i < 16; i++) part[i] = *data;
+        vram_at((TILE_DARK + t) << 5);
+        for (u16 i = 0; i < 16; i++)
+        {
+            u16 v = part[i];
+            for (u16 k = 0; k < 16; k += 4) if (((v >> k) & 15) == 14) v ^= 3 << k;
+            *data = v;
+        }
+    }
+}
 
 void ui_icon(u8 item, u16 x, u16 y)
 {
@@ -664,6 +702,26 @@ void message(const char *s)
     if (scene) { talk_end(); talk_open(0, 0, 1); box_text(s, strlen(s) < 36 ? (40 - strlen(s)) >> 1 : 2, 2); }
     else { box_open(4); box_clear(); box_text(s, 2, 25); }
     do frame(); while (!(joy_new & (BUTTON_A | BUTTON_B | BUTTON_C)));
+    box_close();
+}
+
+// Un nouveau compagnon (03:855B, FEF8) : le jingle, et Benjamin qui bondit de joie ; la fenêtre se ferme d'elle-même
+void joined(const char *s)
+{
+    u8 song = music_now();
+    talk_end();
+    if (scene) bar(FALSE);                      // son nom et sa vie s'affichent aussitôt
+    talk_open(0, 0, 1);
+    talks[0].tail = -32;                        // sans pointe : personne ne parle
+    box_text(s, (40 - strlen(s)) >> 1, 2);
+    music(SONG_JOINED);
+    wait(80);
+    do_action(0x55D0); do_action(0x55E0);
+    wait(20);
+    do_action(0x54A0);
+    wait(12);
+    music(song);
+    wait(20);
     box_close();
 }
 
@@ -834,7 +892,7 @@ static void refresh_objects(bool all)
         if (!all && !on) { o->on = 0; continue; }
         o->x = d->x; o->y = d->y; o->px = d->x << 4; o->py = d->y << 4;
         o->face = d->facing; o->layer = d->layer; o->solid = d->solid; o->person = d->person; o->push = d->push; o->top = d->top;
-        o->type = d->type; o->gfx = d->gfx; o->flag = d->flag; o->value = d->value; o->pace = d->pace; o->roam = d->roam; o->left = 0; o->speed = 0; o->look = 0;
+        o->type = d->type; o->gfx = d->gfx; o->flag = d->flag; o->value = d->value; o->pace = d->pace; o->roam = d->roam; o->left = 0; o->speed = d->speed; o->look = 0;
         o->open = d->type == OBJ_CHEST && (d->value < 0x1D ? !flag(0xA9 + d->value) : bit(A_BOXES, d->value));
         o->on = on != 0;
     }
@@ -1434,7 +1492,7 @@ static void blast(u16 kind, s16 x, s16 y)
         tick();
     }
     tool_part[4].on = 0;
-    sfx(SFX_BLAST);
+    sfx(kind ? SFX_BIG_BOMB : SFX_BOMB);        // 01:E392
     if (kind == 2) { square(96 + 32, x, y, 0); wait(8); }
     if (kind) { square(96 + (kind == 2 ? 36 : 32), x, y, 0); wait(8); square(96 + 40, x, y, 0); wait(8); }
     else { square(96 + 36, x, y, 0); wait(18); }
@@ -1448,7 +1506,7 @@ static void bomb(u16 n)
     u16 kind = n > 1 || WEAPON == 0x2B ? 2 : has(0x2A, 1) ? 1 : 0;
     s16 x = DX[f] << 4, y = DY[f] << 4;
     body(CROUCH[way()]);
-    sfx(SFX_SHOT);
+    if (WEAPON == 0x2B || n > 1) sfx(SFX_SHOT);
     if (n > 1)
         for (u16 k = 0; k < 8; k++) { square(96 + 48 + (kind << 2), (x * (s16) (n * (k + 1))) >> 3, ((y * (s16) (n * (k + 1))) >> 3) - ARC[k], 0); wait(2); }
     blast(kind, x * (s16) n, y * (s16) n);
@@ -1464,21 +1522,21 @@ static void claw_tip(u16 shut)
     square(1, DX[f] * (s16) rope, DY[f] * (s16) rope, 0);
     for (u16 i = 0; i < 4; i++) { tool_part[i].tile = 96 + 16 + TILE[f][i] + shut; tool_part[i].attr = ATTR[f][i]; }
 }
-static void claw_out(u16 n)
+static void claw_out(u16 n, u8 end)              // end : le bruit au bout de la course
 {
     body(0x0C + way());
-    sfx(SFX_SHOT);
+    sfx(SFX_CLAW);
     for (rope = 4; rope < n; rope += 4) { claw_tip(0); tick(); }
-    claw_tip(0); wait(4); claw_tip(2); wait(4);
+    claw_tip(0); sfx(end); wait(4); claw_tip(2); wait(1); sfx(SFX_CLAW); wait(3);
 }
-static void claw_in(void) { while (rope > 4) { rope -= 4; claw_tip(2); tick(); } rope = 0; square(0, 0, 0, 0); body(NONE8); }
+static void claw_in(void) { while (rope > 4) { rope -= 4; claw_tip(2); tick(); } rope = 0; sfx_stop(); square(0, 0, 0, 0); body(NONE8); }
 
 // Sorties propres à certaines cases (01:B458) : une table par type, à partir de 0x16
 static void special_exit(u8 t)
 {
     static const u16 TABLE[8] = { 0xBDEB, 0xBE1B, 0xBE2F, 0xBE43, 0xBE53, 0xBE5F, 0xBE67, 0xBE6F };
     for (const u8 *p = Z(TABLE[t]); *p != 0xFF; p += 4)
-        if (p[0] == g.area) { TeleData d = { p[1], p[3] & 63, p[2], p[3] >> 6, 0 }; spin(NULL); if (d.area) load_area(d.area, d.x, d.y, d.facing); return; }
+        if (p[0] == g.area) { TeleData d = { p[1], p[3] & 63, p[2], p[3] >> 6, 0 }; sfx(SFX_SPIN); spin(NULL); spin(NULL); if (d.area) load_area(d.area, d.x, d.y, d.facing); return; }
 }
 
 static void set_flag(u8 n, bool on) { bit_set(A_FLAGS, n, on); }
@@ -1594,7 +1652,7 @@ static void boss_dies(void)
     for (u16 i = 0; i < 5; i++)
     {
         s16 x = o->px - px + AT[i][0], y = o->py - py + AT[i][1];
-        sfx(SFX_LEAP);
+        sfx(SFX_BIG_BOMB);
         square(96 + 36, x, y, 0); wait(6);
         square(96 + 32, x, y, 0); wait(6);
     }
@@ -1610,7 +1668,7 @@ static void guest_claw(void)                    // 01:D8B5
 {
     lend(&obj[g.area == 0x16 ? 0 : 1], RIGHT);
     obj_look(guest, RIGHT);
-    claw_out(96); claw_in();
+    claw_out(96, SFX_CLANK); claw_in();
     give_back(RIGHT);
 }
 static void guest_axe(u16 i)                    // 01:D6D6 : l'arbre au-dessus de lui
@@ -1626,7 +1684,7 @@ static void guest_bomb(u16 i, u8 dir)           // 01:D995 : une grenade à quat
     sfx(SFX_SHOT);
     for (u16 k = 4; k <= 64; k += 4) { square(96 + 56, DX[dir] * (s16) k, DY[dir] * (s16) k, 0); tick(); }     // tout droit
     s16 x = DX[dir] << 6, y = DY[dir] << 6;
-    sfx(SFX_BLAST);
+    sfx(SFX_BIG_BOMB);
     for (u16 k = 32; k <= 40; k += 4) { square(96 + k, x, y, 0); wait(8); }
     for (u16 k = 0; k < 8; k++) { square(96 + 44, x, y, k); wait(2); }
     square(0, 0, 0, 0);
@@ -1665,6 +1723,7 @@ static void shade(s16 less, s16 more)           // de 0 à 31 crans retirés à 
     for (u16 i = 0; i < 48; i++)
     {
         u16 to = 0;
+        if ((area->cast[i >> 4] >> (i & 15)) & 1) { dusk[i] = pal_now[i]; continue; }       // les personnages, eux, restent éclairés
         for (u16 b = 1; b < 12; b += 4)
         {
             s16 v = ((pal_now[i] >> b) & 7) - less;
@@ -2141,7 +2200,7 @@ static bool claw(void)
         if (i >= 0 && obj[i].top && !obj[i].push)
         {
             if (k < 2) break;
-            claw_out(k << 4);
+            claw_out(k << 4, SFX_CATCH);
             u8 look = pose;
             for (u16 j = 1; j < k; j++)
             {
@@ -2150,7 +2209,7 @@ static bool claw(void)
                 hx += DX[facing]; hy += DY[facing];
                 wrap_hero();
             }
-            rope = 0; square(0, 0, 0, 0); pose = NONE8; step_anim = 0;
+            rope = 0; square(0, 0, 0, 0); pose = NONE8; step_anim = 0; sfx_stop();
             arrive();
             return TRUE;
         }
@@ -2210,7 +2269,7 @@ static void flourish(void)
     if (under || (prop_at(hx, hy, 0) & 0x70) == 0x30) return;
     if (WEAPON >= 0x20 && WEAPON < 0x23) swing_sword();
     else if (WEAPON < 0x26) swing_axe(FALSE);
-    else if (WEAPON < 0x29) { claw_out(WEAPON == 0x28 ? 48 : 12); claw_in(); }
+    else if (WEAPON < 0x29) { claw_out(WEAPON == 0x28 ? 48 : 12, SFX_CLANK); claw_in(); }
     else if (WEAPON < 0x2C) { if (BOMBS) { BOMBS--; bomb(1); redraw(TRUE); } else sfx(SFX_BAD); }
 }
 
@@ -2257,7 +2316,7 @@ static void jump(void)                          // 01:EF46 : une ou deux cases, 
     }
     else if (a < 7 && layer > a && !full2 && (!b || b == layer)) n = 2;
     label[0].w = 0;
-    sfx(n == 2 ? SFX_LEAP : SFX_JUMP);
+    sfx(SFX_JUMP);
     leap(n);
     if (n) { hx += DX[facing] * n; hy += DY[facing] * n; arrive(); }
 }
@@ -2274,10 +2333,16 @@ static s16 pad_direction(void)
 static void push(Obj *o)                        // pierres et statues
 {
     s16 x = o->x + DX[facing], y = o->y + DY[facing];
-    if (!layer || (prop_at(x, y, 0) & 7) != layer || object_at(x, y) >= 0 || ((cell_at(x, y) ^ cell_at(hx, hy)) & 0x80)) return;     // 01:EB70
+    if (!layer || (prop_at(x, y, 0) & 7) != layer || object_at(x, y) >= 0 || ((cell_at(x, y) ^ cell_at(hx, hy)) & 0x80))            // 01:EB70
+    {
+        shove = TRUE; step_anim++; tick(); shove = FALSE;       // il pousse en vain
+        return;
+    }
     s16 n = top_at(o->x, o->y - 1);             // un pilier : le dessus suit
     Obj *up = n >= 0 && &obj[n] != o ? &obj[n] : NULL;
+    shove = TRUE; step_anim = 0;
     for (u16 i = 0; i < 16; i++) { o->px += DX[facing]; o->py += DY[facing]; if (up) { up->px += DX[facing]; up->py += DY[facing]; } px += DX[facing]; py += DY[facing]; step_anim++; tick(); }
+    shove = FALSE;
     o->x = x; o->y = y;
     wrap_object(o);
     if (up) { up->x += DX[facing]; up->y += DY[facing]; wrap_object(up); }
@@ -2285,9 +2350,23 @@ static void push(Obj *o)                        // pierres et statues
     arrive();
 }
 
+// 01:935D : la porte s'ouvre, le bloc suivant du décor, avant qu'il n'y entre
+static void open_door(s16 x, s16 y)
+{
+    u8 q = prop_at(x, y, 1);
+    if (q != 0x84 && q != 0x85) return;
+    step_anim = 0;
+    sfx(SFX_DOOR);
+    cells[mulu(wrap(y, map->h), map->w) + wrap(x, map->w)]++;
+    tick();
+    put_cell(x, y);
+    wait(4);
+}
+
 static void step_to(s16 d, u16 speed)           // une case ; speed : 1 marche, 2 ou 4 emporté
 {
     label[0].w = 0;
+    open_door(hx + DX[d], hy + DY[d]);
     leave_to(hx + DX[d], hy + DY[d]);
     for (u16 k = 0; k < 16; k += speed) { px += DX[d] * (s16) speed; py += DY[d] * (s16) speed; step_anim++; tick(); }
     hx += DX[d]; hy += DY[d];

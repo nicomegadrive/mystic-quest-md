@@ -7,7 +7,9 @@ static u16 n_cell;
 
 static void wait_key(void) { do frame(); while (!joy_new); }
 static void add(u8 item, u8 x, u8 y, u8 n) { Cell *c = &cell[n_cell++]; c->item = item; c->x = x; c->y = y; c->n = n; }
-static void heading(const char *s) { ui_frame(0, 0, 40, 3); box_text(s, 2, 1); }
+static void heading(const char *s) { ui_black(FALSE); ui_frame(0, 0, 40, 3); box_text(s, 2, 1); }
+// Comme dans l'original, ce qui montre des icônes est noir, le reste a la couleur des fenêtres
+static void dark_frame(u16 x, u16 y, u16 w, u16 h) { ui_black(TRUE); ui_frame(x, y, w, h); }
 
 static void small(u16 n, u16 x, u16 y) { char s[6]; uintToStr(n, s, 1); box_text(s, x + (n < 10), y); }
 
@@ -15,16 +17,19 @@ static void small(u16 n, u16 x, u16 y) { char s[6]; uintToStr(n, s, 1); box_text
 static u16 pick(u16 k)
 {
     for (u16 i = 0; i < n_cell; i++) { ui_icon(cell[i].item, cell[i].x, cell[i].y); if (cell[i].n != NONE8) small(cell[i].n, cell[i].x, cell[i].y + 2); }
-    if (!n_cell) { box_text("Nothing yet.", 2, 1); wait_key(); return NONE; }
+    if (!n_cell) { ui_black(FALSE); box_text("Nothing yet.", 2, 1); wait_key(); return NONE; }
     if (k >= n_cell) k = 0;
     for (;;)
     {
         const Cell *c = &cell[k];
+        ui_black(FALSE);
         box_text("                  ", 2, 1);
         box_text(item_name[c->item], 2, 1);
+        ui_black(TRUE);
         box_text(">", c->x - 1, c->y);
         wait_key();
         box_text(" ", c->x - 1, c->y);
+        ui_black(FALSE);
         if (joy_new & (BUTTON_B | BUTTON_START)) return NONE;
         if (joy_new & (BUTTON_A | BUTTON_C)) { sfx(SFX_OK); return k; }
         if (!(joy_new & (BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT))) continue;
@@ -79,6 +84,7 @@ static u8 *who(void)
 {
     const char *l[2] = { hero_name(), mate_name() };
     if (!HAS_MATE) return HERO;
+    ui_black(FALSE);
     ui_frame(22, 6, 16, 6);
     box_text("On whom?", 24, 7);
     u16 k = choose(l, 2, 26, 9);
@@ -105,7 +111,7 @@ static void items(void)
 {
     for (u16 k = 0;;)
     {
-        heading(""); ui_frame(0, 3, 20, 15); ui_frame(20, 3, 20, 15); panels();
+        heading(""); panels(); dark_frame(0, 3, 20, 15); dark_frame(20, 3, 20, 15);
         n_cell = 0;
         for (u16 i = 0; i < 16; i++) if (bit(A_ITEMS, i)) add(i, 3 + (i & 3) * 4, 5 + (i >> 2) * 3, NONE8);
         for (u16 i = 0; i < 4; i++) if (M(0xE9E + 2 * i) < 0x14 && M(0xE9F + 2 * i)) add(M(0xE9E + 2 * i), 23 + (i & 3) * 4, 5, M(0xE9F + 2 * i));
@@ -120,7 +126,7 @@ static void spells(void)
 {
     for (u16 k = 0;;)
     {
-        heading(""); ui_frame(0, 3, 20, 15); ui_frame(20, 3, 20, 15); panels();
+        heading(""); panels(); dark_frame(0, 3, 20, 15); dark_frame(20, 3, 20, 15);
         n_cell = 0;
         box_text(hero_name(), 2, 4);
         if (HAS_MATE) box_text(mate_name(), 22, 4);
@@ -140,7 +146,7 @@ static void spells(void)
 static void armors(void)
 {
     static const u8 ROW[17] = { 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3 };
-    heading(""); ui_frame(0, 3, 40, 15); panels();
+    heading(""); panels(); dark_frame(0, 3, 40, 15);
     n_cell = 0;
     for (u16 i = 0, x = 0; i < 17; i++)
     {
@@ -154,7 +160,7 @@ static void weapons(void)
 {
     for (u16 k = NONE;;)
     {
-        heading(""); ui_frame(0, 3, 40, 15); panels();
+        heading(""); panels(); dark_frame(0, 3, 40, 15);
         n_cell = 0;
         for (u16 i = 0; i < 12; i++) if (bit(A_WEAPONS, i)) { if (k == NONE && WEAPON == 0x20 + i) k = n_cell; add(0x20 + i, 4 + (i % 3) * 5, 5 + (i / 3) * 3, i >= 9 ? BOMBS : NONE8); }
         box_text("Attack", 24, 6); box_num(HERO[C_ATT], 34, 6, 3);
@@ -168,12 +174,14 @@ static void weapons(void)
 static void stats(const char *name, const u8 *c, u16 x)
 {
     static const char *const LABEL[4] = { "Attack", "Defense", "Speed", "Magic" };
-    ui_frame(x, 3, 20, 15);
+    ui_frame(x, 3, 20, 10);
     box_text(name, x + 2, 4);
     for (u16 i = 0; i < 4; i++) { box_text(LABEL[i], x + 2, 6 + i); box_num(c[C_ATT + i], x + 14, 6 + i, 3); }
     box_text("Accuracy", x + 2, 10); box_num(c[C_ACC], x + 14, 10, 3);
     box_text("Evade", x + 2, 11); box_num(c[C_EVA], x + 14, 11, 3);
+    dark_frame(x, 13, 20, 5);
     gear(c, c == HERO ? WEAPON : c[C_WEAPON], x + 2, 14);
+    ui_black(FALSE);
 }
 
 static void status(void)
@@ -276,9 +284,10 @@ void main_menu(void)
     {
         heading(area_data[g.area].name < place_names && g.area ? place_name[area_data[g.area].name] : "World map");
         box_text("GP", 27, 1); box_num(gp(), 30, 1, 7);
-        ui_frame(0, 3, 20, 15); ui_frame(20, 3, 20, 15);
+        ui_frame(20, 3, 20, 15); dark_frame(0, 3, 20, 15);
         box_text(hero_name(), 2, 5); gear(HERO, WEAPON, 2, 7);
         if (HAS_MATE) { box_text(mate_name(), 2, 12); gear(MATE, MATE[C_WEAPON], 2, 14); }
+        ui_black(FALSE);
         panels();
         k = choose_in(LIST, 7, 1, 25, 4, 0, 2, k);
         if (k == NONE) break;
@@ -290,5 +299,6 @@ void main_menu(void)
         if (k == 5 && customize()) return;
         if (k == 6) { save_game(); sfx(SFX_CURE); heading("Saved."); wait_key(); break; }
     }
+    ui_black(FALSE);
     box_close();
 }

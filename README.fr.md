@@ -65,7 +65,7 @@ CUSTOMIZE change la couleur des fenêtres et garde deux aides pour les essais : 
   armes, magies, objets, défense, fuite, coups critiques, expérience et niveaux.
 - **Les 26 musiques**, dans leur lieu ou leur combat, avec leur boucle : les partitions sont lues dans la ROM et jouées par
   la puce FM et le PSG, les percussions avec les échantillons du jeu.
-- **Les bruitages** de votre ROM : menus, sauts, objets, outils, coups, magies, attaques des monstres.
+- **Les bruitages** de votre ROM : menus, sauts, portes, objets, outils, coups, magies, attaques des monstres.
 - **La sauvegarde** sur la cartouche (un emplacement).
 
 ## Comparé à l'original
@@ -89,7 +89,7 @@ et le fonctionnement sur une vraie console ne sont donc pas vérifiés.
 
 - Les timbres sont des équivalents FM calculés sur ceux de la SNES : l'air et l'équilibre sont ceux du jeu, pas le grain exact.
   L'écho de la SNES est seulement suggéré. Après un combat, la musique du lieu reprend au début.
-- Quelques bruitages d'ambiance (portes, pas, chutes) ne sont pas déclenchés.
+- Quelques bruitages d'ambiance (chutes...) ne sont pas déclenchés.
 - En combat, Quake fait seulement trembler l'écran, Meteor prend les météores des monstres, et les attaques propres au dernier boss
   sont remplacées par un choc simple. Dans les listes, armes et magies sont écrites, sans leurs icônes.
 - Les transparences sont calculées d'avance : elles ne suivent pas les personnages. Les jambes du héros se mélangent à l'eau, au sable

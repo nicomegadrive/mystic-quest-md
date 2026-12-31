@@ -14,6 +14,7 @@ typedef struct {
     u8 att, def, spd, mag, mdef, meva, acc, eva, level, status, weak, guard, seen, used;
     u16 resist, tile, x, y;
     u8 flies, shown;
+    const u8 *lut;              // autres numéros de couleur, si plusieurs espèces partagent la palette
 } Unit;
 typedef struct { u8 power, kind, hits, element, ailment, all, acc; } Move;
 
@@ -315,10 +316,48 @@ static void say(const char *s, u16 time)
 }
 static void say2(const char *a, const char *b, u16 time) { char s[44]; strcpy(s, a); strcat(s, b); say(s, time); }
 
-static void flash(Unit *u, u16 n)
+// La mort d'un monstre (relevée sur la SNES) : sa dernière image, puis ses points s'éteignent en huit fois, toutes les cinq images,
+// selon une trame de 8x8. Sur une copie de ses tuiles, car ses semblables se servent des mêmes.
+static void dissolve(Unit *u)
 {
-    if (!is_foe(u)) return;                     // son recul a déjà montré le coup
-    while (n--) { light(u, TRUE); pause(3); light(u, FALSE); pause(3); }
+    static const u8 FIRST[8] = { 5, 7, 2, 4, 6, 1, 0, 3 };      // l'étape où chaque point disparaît ; une de moins à chaque ligne
+    const FoeData *f = u->f;
+    const u16 *m = f->map + (f->maps - 1) * f->w * f->h;
+    u16 size = f->w * f->h;
+    vu16 *data = (vu16 *) VDP_DATA_PORT;
+    for (u16 step = 0; step <= 8; step++)
+    {
+        u32 keep[8];
+        for (u16 y = 0; y < 8; y++) { keep[y] = 0; for (u16 x = 0; x < 8; x++) keep[y] = keep[y] << 4 | (((FIRST[x] - y) & 7) >= step ? 15 : 0); }
+        u16 t = shadow_tile + 4;
+        for (u16 i = 0; i < size; i++) if (m[i])
+        {
+            u32 part[8];
+            const u32 *s = f->tiles + (m[i] << 3);
+            if (u->lut)
+            {
+                const u8 *b = (const u8 *) s;
+                for (u16 k = 0; k < 32; k++) ((u8 *) part)[k] = u->lut[b[k] >> 4] << 4 | u->lut[b[k] & 15];
+                s = part;
+            }
+            for (u16 k = 0; k < 8; k++) part[k] = s[k] & keep[k];
+            VDP_loadTileData(part, t++, 1, CPU);
+        }
+        if (!step)                              // la copie prête, on l'affiche
+        {
+            t = TILE_ATTR_FULL(PAL1, 0, 0, 0, shadow_tile + 4);
+            VDP_setAutoInc(2);
+            for (u16 y = 0, i = 0; y < f->h; y++)
+            {
+                *((vu32 *) VDP_CTRL_PORT) = VDP_WRITE_VRAM_ADDR((u32) (VDP_BG_A + ((u->y + y) << 7) + (u->x << 1)));
+                for (u16 x = 0; x < f->w; x++, i++) *data = m[i] ? t++ : 0;
+            }
+            pause(3);
+            sfx(SFX_DEATH);
+            pause(2);
+        }
+        else pause(5);
+    }
 }
 
 // ---------------------------------------------------------------- calculs
@@ -336,14 +375,17 @@ static void hurt(Unit *u, s32 damage, u16 defense)
     if (n < 1) n = 1;
     if (n > 9999) n = 9999;
     show_count(u, n);
-    flash(u, 2);
     u->hp = n >= u->hp ? 0 : u->hp - n;
     u->status &= ~ASLEEP;
-    if (!u->hp) u->status |= FALLEN;
+    if (!u->hp && !is_foe(u)) u->status |= FALLEN;
     strcpy(s, u->name); strcat(s, ": "); uintToStr(n, t, 1); strcat(s, t); strcat(s, " damage");
-    if (is_foe(u)) show_foe(u);
     say(s, 45);
-    if (!u->hp) { if (is_foe(u)) sfx(SFX_DEATH); say2(u->name, is_foe(u) ? " is defeated!" : " falls!", 45); }
+    if (is_foe(u))                              // le chiffre d'abord, puis sa mine déconfite
+    {
+        if (!u->hp) { dissolve(u); u->status |= FALLEN; }
+        show_foe(u);
+    }
+    if (!u->hp) { say2(u->name, is_foe(u) ? " is defeated!" : " falls!", 45); }
 }
 
 static void mend(Unit *u, s32 n)
@@ -427,7 +469,7 @@ static void strike(Unit *u, Unit *t, const Move *m, u16 split)
             t->status = 0; if (is_foe(t)) show_foe(t); say2(t->name, " feels better.", 45);
             return;
         case K_LIFE:
-            if (!friend) { if ((t->resist & 0x800) && hits) { t->hp = 0; t->status |= FALLEN; show_foe(t); say2(t->name, " vanishes!", 45); return; } break; }
+            if (!friend) { if ((t->resist & 0x800) && hits) { t->hp = 0; dissolve(t); t->status |= FALLEN; show_foe(t); say2(t->name, " vanishes!", 45); return; } break; }
             t->status = 0; t->hp = t->max; say2(t->name, " is back on its feet!", 45);
             return;
         case K_BLAST: hurt(t, u->max + m->power, def); u->hp = 0; u->status |= FALLEN; if (is_foe(u)) show_foe(u); return;
@@ -822,8 +864,9 @@ static void setup(u8 formation, u8 back)
         u->level = f->level; u->resist = f->resist; u->weak = f->weak;
         u->flies = id >> 7;                     // le grand bit du numéro : il plane, son ombre au sol
         u->tile = t;
-        for (u16 i = 0; i < n_foes - 1; i++) if (foes[i].f == f) u->tile = foes[i].tile;
-        if (u->tile == t) { load_foe(f, t, mix ? mix->lut[n_foes - 1] : NULL); t += f->ntiles; }
+        u->lut = mix ? mix->lut[n_foes - 1] : NULL;
+        for (u16 i = 0; i < n_foes - 1; i++) if (foes[i].f == f) { u->tile = foes[i].tile; u->lut = foes[i].lut; }
+        if (u->tile == t) { load_foe(f, t, u->lut); t += f->ntiles; }
         memcpy(foe_pal, mix ? mix->pal : f->pal, 32);
     }
     foe_pal[0] = 0;

@@ -45,26 +45,26 @@ class Env:
 
 
 _noise = None
-def noise(n, clock):
-    """Bruit de la puce, à la cadence donnée (0 à 31)."""
+def noise(n, clock, at=0):
+    """Bruit de la puce, à la cadence donnée (0 à 31), à partir de l'échantillon at : repris au début à chaque image, il bourdonnerait."""
     global _noise
     if _noise is None:
         r, o = 0x4000, []
         for _ in range(32767): o.append(((r * 2) & 0x7FFF ^ 0x4000) - 0x4000); r = (r >> 1) | ((r << 14 ^ r << 13) & 0x4000)
         _noise = np.array(o, np.float32)
     p = PERIOD[clock] or 1 << 30
-    return _noise[(np.arange(n) // p) % 32767]
+    return _noise[((at + np.arange(n)) // p) % 32767]
 
 
 class Channel:
     """Une voix de la puce, image par image."""
-    def __init__(s): s.x = None; s.pos = 0.0; s.env = None; s.last = 0.0
+    def __init__(s): s.x = None; s.pos = 0.0; s.env = None; s.last = 0.0; s.t = 0
     def key_on(s, sample, adsr): s.x, s.loop = sample; s.pos = 0.0; s.env = Env(*adsr)
     def key_off(s):
         if s.env: s.env.rel = True
     def frame(s, step, nck=None):
         """step : pas de lecture (1 = 32 kHz), 4 au plus comme sur la puce."""
-        step = min(step, 4.0)
+        step = min(step, 4.0); s.t += FR
         if s.env is None: return np.zeros(FR, np.float32)
         e = [s.last] + [s.env.step() for _ in range(5)]; s.last = e[-1]
         env = np.interp(np.arange(FR), np.linspace(0, FR, 6), e)
@@ -77,7 +77,7 @@ class Channel:
             w = idx; i = np.minimum(w.astype(int), n - 1); j = np.minimum(i + 1, n - 1)
             if s.pos >= n: env = np.where(idx >= n, 0, env); s.env = None if idx[0] >= n else s.env
         f = w - np.floor(w)
-        y = noise(FR, nck) if nck is not None else s.x[i] * (1 - f) + s.x[j] * f
+        y = noise(FR, nck, s.t) if nck is not None else s.x[i] * (1 - f) + s.x[j] * f
         if s.env and s.env.rel and s.last <= 0: s.env = None
         return (y * env).astype(np.float32)
 

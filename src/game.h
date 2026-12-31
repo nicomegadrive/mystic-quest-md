@@ -75,6 +75,7 @@ void ui_tile(u16 k, u16 n, u16 x, u16 y);               // n morceaux de l'inter
 void ui_gauge(u32 v, u32 max, u16 x, u16 y, u16 w);
 void ui_icon(u8 item, u16 x, u16 y);                    // menus seulement : icon_open a chargé les images
 void icon_open(void);
+void ui_black(bool on);                                // menus seulement : cadres et textes sur fond noir
 u16 ui_color(void);                                     // couleur des fenêtres
 void ui_put(u16 attr, u16 x, u16 y);
 #define TILE_UI     (TILE_FONT_INDEX - 64)
@@ -84,6 +85,7 @@ void found(const char *s, u8 icon, u8 qty);
 u8 *ammo_of(u8 *c, u8 w);
 extern u8 verb;                              // 0 Found, 1 Received, 2 Learned to use, 3 Won, 4 Bought ; revient à 0 après give()
 void message(const char *s);
+void joined(const char *s);
 void ask_name(void);
 const char *hero_name(void);
 extern bool quiet;                      // en combat, le curseur des choix ne fait pas de bruit
@@ -108,8 +110,9 @@ void sound_init(void);
 void music(u8 n);
 u8 music_now(void);
 void sfx(u8 n);
-enum { SFX_MOVE = 65, SFX_LETTER = 66, SFX_BAD = 0x2C, SFX_OK = 0x2D, SFX_JUMP = 0x06, SFX_LEAP = 0x08, SFX_ITEM = 0x25, SFX_KEY_ITEM = 0x26, SFX_LEVEL = 0x2A, SFX_BLAST = 0x3E,
-       SFX_DEATH = 0x3F, SFX_CURE = 0x14, SFX_SLASH = 0x02, SFX_CHOP = 0x0A, SFX_SHOT = 0x07, SONG_VICTORY = 4, SONG_TITLE = 24 };
+void sfx_stop(void);
+enum { SFX_MOVE = 65, SFX_LETTER = 66, SFX_BAD = 0x2C, SFX_OK = 0x2D, SFX_JUMP = 0x29, SFX_BOMB = 0x06, SFX_BIG_BOMB = 0x08, SFX_DOOR = 0x33,  SFX_ITEM = 0x25, SFX_KEY_ITEM = 0x26, SFX_LEVEL = 0x2A, SFX_BLAST = 0x3E,
+       SFX_DEATH = 0x3F, SFX_CURE = 0x14, SFX_SLASH = 0x02, SFX_CHOP = 0x0A, SFX_SHOT = 0x07, SFX_CLAW = 0x04, SFX_CATCH = 0x05, SFX_CLANK = 0x2F, SFX_SPIN = 0x2B, SONG_VICTORY = 4, SONG_JOINED = 0x15, SONG_TITLE = 24 };
 #define NONE8 0xFF
 
 // party.c
