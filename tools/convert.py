@@ -84,6 +84,7 @@ class BgPalette:
             if row.any(): mats.append(row)
         got = to_md([m.pal[p][c] for p, c in keys], [use[k] for k in keys], mats) if keys else []
         col = dict(zip(keys, map(tuple, got)))
+        self.textured(m, col, seen, extra)
         pals = sorted({p for p, _ in keys}, key=lambda p: -sum(use[p, c] for c in range(1, 8)))
         pals, tail = pals[:9], pals[9:]                 # au-delà, les palettes rares vont là où elles gênent le moins
         best = None
@@ -133,6 +134,29 @@ class BgPalette:
                     for i, c in enumerate(own): self.lut[7][c] = len(slots) + 1 + i; self.glow[c] = k * 16 + len(slots) + 1 + i
         back = tuple(to_md([m.pal[0][0]], [1])[0])
         self.words[0][0] = md(back)
+
+    @staticmethod
+    def textured(m, col, seen, extra):
+        """Dans la pénombre, deux teintes proches tombent souvent sur la même couleur Mega Drive et un sol pavé devient uni :
+        on leur en donne deux voisines, qui gardent ensemble la teinte moyenne"""
+        tiles = [(px, p) for (px, p), _ in seen.most_common()] + [(m.px[t].tobytes(), p) for cell in extra for t, p, _ in m.quad_b(cell)]
+        for px, p in tiles:
+            u, n = np.unique(np.frombuffer(px, np.uint8), return_counts=True)
+            u, n = [int(c) for c, k in zip(u, n) if c and k >= 8], np.array([k for c, k in zip(u, n) if c and k >= 8], float)
+            if len(u) < 2 or len({col[p, c] for c in u}) > 1: continue
+            lab = colorconv.cielab([[float(v) * 255 / 31 for v in m.pal[p][c]] for c in u]); n /= n.sum()
+            if max(float(((i - j) ** 2).sum()) for i in lab for j in lab) < 0.06 ** 2: continue
+            near = [np.argsort(((colorconv.GEN_LAB - l) ** 2).sum(1))[:10] for l in lab]
+            lo, hi = int(lab[:, 0].argmin()), int(lab[:, 0].argmax())
+            best = None
+            for way in itertools.product(*near):
+                g = colorconv.GEN_LAB[list(way)]
+                if g[hi, 0] - g[lo, 0] < 0.5 * (lab[hi, 0] - lab[lo, 0]): continue
+                if abs(g[hi, 0] - g[lo, 0]) < 0.02: continue
+                e = float((((g - lab) ** 2).sum(1) * n).sum() + 2 * (((g - lab) * n[:, None]).sum(0) ** 2).sum())
+                if best is None or e < best[0]: best = e, way
+            if best:
+                for c, i in zip(u, best[1]): col[p, c] = colorconv.GEN[int(i)]
 
     def index(self, p, px): return self.lut[p][px] if p in self.lut else np.zeros_like(px)
 

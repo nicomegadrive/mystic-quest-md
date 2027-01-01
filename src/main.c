@@ -318,6 +318,8 @@ static u16 put_tool(u16 n)
 }
 
 static s16 object_at(s16 x, s16 y);
+static bool climbing;                           // accroché à un mur par la griffe : de dos, les bras levés, où qu'il aille (01:948D et 94CD)
+static bool is_wall(s16 x, s16 y) { return g.area && (prop_at(x, y, 1) & 0x84) == 4; }
 static void sprites(void)
 {
     if (blank) { VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, 0); VDP_updateSprites(1, DMA_QUEUE); return; }
@@ -349,6 +351,11 @@ static void sprites(void)
     else if (visible && pose != NONE8)
     {
         const u8 *q = ACT(0xF13C + (pose << 3));
+        for (u16 i = 0; i < 4; i++, q += 2) n = put_part(n, hero_x + ((i & 1) << 3), hero_y + ((i >> 1) << 3), q[0], q[1]);
+    }
+    else if (visible && climbing)
+    {
+        const u8 *q = ACT(0xF13C + ((0x10 + ((step_anim >> 3) & 1)) << 3));
         for (u16 i = 0; i < 4; i++, q += 2) n = put_part(n, hero_x + ((i & 1) << 3), hero_y + ((i >> 1) << 3), q[0], q[1]);
     }
     else if (visible && in_water())
@@ -1310,6 +1317,7 @@ void load_area(u8 no, s16 x, s16 y, u8 f)
             if (flag(p[0])) { if (p[2] == 0x22) changes(p[1]); else if (p[2] == 0x23) swap_blocks(p[1]); }
     broken_already(0xB800, A_BOMBED);
     broken_already(0xB8CD, A_CUT);
+    climbing = is_wall(x, y);
     refresh_objects(TRUE);
     layer = 0;
     away = sunk = FALSE; pose = NONE8;
@@ -1353,6 +1361,7 @@ static void push_spot(bool door)
 static void hero_step(u8 dir, u8 look, u16 n, u16 speed)
 {
     facing = look;
+    climbing = FALSE;
     while (n--)
     {
         leave_to(hx + DX[dir], hy + DY[dir]);
@@ -2425,6 +2434,7 @@ static void step_to(s16 d, u16 speed)           // une case ; speed : 1 marche, 
     label[0].w = 0;
     open_door(hx + DX[d], hy + DY[d]);
     leave_to(hx + DX[d], hy + DY[d]);
+    climbing = is_wall(hx + DX[d], hy + DY[d]);
     for (u16 k = 0; k < 16; k += speed) { px += DX[d] * (s16) speed; py += DY[d] * (s16) speed; step_anim++; tick(); }
     hx += DX[d]; hy += DY[d];
     arrive();
