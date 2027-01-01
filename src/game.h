@@ -72,6 +72,7 @@ void box_text(const char *s, u16 x, u16 y);
 void box_num(u32 n, u16 x, u16 y, u16 w);               // aligné à droite sur w signes
 void ui_frame(u16 x, u16 y, u16 w, u16 h);
 void ui_tile(u16 k, u16 n, u16 x, u16 y);               // n morceaux de l'interface à partir du k-ième
+void status_word(u8 status, u16 slot, u16 x, u16 y);
 void ui_gauge(u32 v, u32 max, u16 x, u16 y, u16 w);
 void ui_icon(u8 item, u16 x, u16 y);                    // menus seulement : icon_open a chargé les images
 void icon_open(void);

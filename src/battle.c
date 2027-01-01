@@ -965,7 +965,6 @@ static void setup(u8 formation, u8 back)
         u16 who = k ? (PARTNER - 1) % 4 + 1 : 0;
         u->name = k ? mate_name() : hero_name();
         u->hp = word_at(c + C_HP); u->max = word_at(c + C_MAXHP); u->status = c[C_STATUS] & 0x7F;
-        if (k) u->status &= ~0x07;
         if (u->hp <= 0) u->hp = 1;
         if (u->hp > u->max) u->hp = u->max;
         u->att = c[C_ATT]; u->def = c[C_DEF]; u->spd = c[C_SPD]; u->mag = c[C_MAG];
@@ -1029,7 +1028,7 @@ static void put_back(void)
     {
         Unit *u = &team[k];
         put_word(u->c + C_HP, u->hp > 0 ? u->hp : 1);
-        u->c[C_STATUS] = k ? 0 : u->status & (POISON | BLIND | SILENCE);
+        u->c[C_STATUS] = u->status & (POISON | BLIND | SILENCE);      // les deux les gardent (00:D0FF)
     }
 }
 

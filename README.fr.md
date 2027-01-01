@@ -49,7 +49,7 @@ CUSTOMIZE change la couleur des fenêtres et garde deux aides pour les essais : 
 
 - **Les événements d'origine** : la console exécute les scripts du jeu lus dans votre ROM. Dialogues complets, choix,
   personnages qui bougent, apparaissent et disparaissent selon l'histoire, compagnons qui rejoignent et quittent le héros.
-- **L'interface d'origine** : police, cadres, icônes des 64 objets, barre d'état, nom des lieux et des monstres, avec une disposition adaptée à l'écran plus large de la Mega Drive.
+- **L'interface d'origine** : police, cadres, icônes des 64 objets, barre d'état qui montre aussi le poison et les autres états, nom des lieux et des monstres, avec une disposition adaptée à l'écran plus large de la Mega Drive.
 - **L'écran titre d'origine** : le Q géant qui tourne, l'éclair, le cristal sous la loupe, les cinq cristaux et leurs lueurs.
 - **La saisie du nom** au début d'une partie, comme l'original : A ou C ajoute une lettre, B efface, START ou END termine.
   Une partie sauvegardée avec une version plus ancienne garde le nom Benjamin.
@@ -59,7 +59,7 @@ CUSTOMIZE change la couleur des fenêtres et garde deux aides pour les essais : 
 - **Les décors vivants** : sables mouvants, eau, lave, cascades, flammes et couleurs qui pulsent.
 - **Les coffres**, avec leur contenu, qui restent ouverts ; les boutiques et les lits.
 - **Les obstacles** : pierres à pousser, arbres et statues à couper, murs à bombes, parois, crochets, trous à sauter.
-- **La carte du monde**, avec ses nuages qui se lèvent à chaque cristal, ses villes, temples, tours et champs de bataille dessinés, dont les chemins s'ouvrent avec l'histoire, et les champs de bataille avec leurs récompenses.
+- **La carte du monde**, avec ses nuages qui se lèvent à chaque cristal, ses villes, temples, tours et champs de bataille dessinés, dont les chemins s'ouvrent avec l'histoire (flèches jaunes et rouges : chemin ouvert ; grises : fermé), et les champs de bataille avec leurs récompenses.
 - **Les combats** : 36 décors selon le lieu et l'histoire, les 81 monstres et boss avec leur image « blessé », leurs attaques, faiblesses et états ;
   les effets animés du jeu pour les armes, magies, objets et attaques, les poses des cinq personnages, les chiffres qui rebondissent ;
   armes, magies, objets, défense, fuite, coups critiques, expérience et niveaux.

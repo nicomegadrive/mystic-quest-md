@@ -66,7 +66,7 @@ Messages follow your system language, English or French; set `MQ_LANG=en` or `MQ
 
 | Button | On the map | In battle |
 |---|---|---|
-| D-pad | walk, push boulders; world map: next place | choose |
+| D-pad | walk, push boulders; world map: next place (yellow/red arrow: open path, grey arrow: closed) | choose |
 | A | talk, open, use a tool, enter a place | confirm |
 | C | next weapon; world map: enter a place | confirm |
 | B | jump (one or two squares) | go back |

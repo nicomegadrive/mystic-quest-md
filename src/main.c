@@ -34,6 +34,7 @@ static void vram_at(u16 addr) { *((vu32 *) VDP_CTRL_PORT) = VDP_WRITE_VRAM_ADDR(
 #define BAND        14                          // hauteur de la bande, en cases
 #define TILE_SOLID  980                         // seize tuiles unies, une par couleur
 #define TILE_WET    880                         // les jambes du héros dans l'eau
+#define TILE_WIDE   700                         // sur la carte du monde : la longue étiquette, puis les flèches
 #define TILE_VEIL   (TILE_SOLID + 16)           // seize tuiles noires : les côtés du carré
 static u16 band[2][2][BAND * 2][64];            // deux brouillons, deux plans
 static u16 flat[2][512];                        // pour chaque bloc des deux plans, ses quatre tuiles réduites à la couleur de leur premier pixel
@@ -327,10 +328,13 @@ static void sprites(void)
     if (!g.area && iris < 0 && label[0].w && !talks[0].on && !talks[1].on)                  // où peut-on aller ?
     {
         s16 x = px - cam_x, y = py - cam_y;
-        if (road(UP)) n = mark(n, 0, x + 4, y - 10, 0);
-        if (road(DOWN)) n = mark(n, 0, x + 4, y + 18, TILE_ATTR_VFLIP_MASK);
-        if (road(RIGHT)) n = mark(n, 1, x + 18, y + 4, 0);
-        if (road(LEFT)) n = mark(n, 1, x - 10, y + 4, TILE_ATTR_HFLIP_MASK);
+        static const s8 AT[4][2] = { { 4, -10 }, { 18, 4 }, { 4, 18 }, { -10, 4 } };
+        for (u16 d = 0; d < 4; d++) if (node_data[NODE].to[d])
+        {
+            u16 k = (d & 1) + (road(d) ? (clock >> 4 & 1) << 1 : 4);
+            VDP_setSpriteFull(n, x + AT[d][0], y + AT[d][1], SPRITE_SIZE(1, 1), TILE_ATTR_FULL(PAL3, 1, d == DOWN, d == LEFT, TILE_WIDE + 84 + k), n + 1);
+            n++;
+        }
     }
     if (iris < 0) for (u16 i = 0; i < n_obj; i++) if (obj[i].py > py) n = put_object(n, i, attr);
     s16 hero_x = (away ? stay_x : px) - cam_x, hero_y = (away ? stay_y : py) - cam_y - lift;
@@ -666,13 +670,40 @@ void box_open(u16 rows)
 }
 void box_close(void) { talk_end(); box_rows = 0; ui_lift = 0; if (scene) { bar(TRUE); VDP_setWindowOnBottom(BAR); } else VDP_setWindowOnBottom(0); }
 
+// L'état le plus grave (poison, silence...), écrit sur le bord du bas comme sur SNES, dans la teinte la plus rouge de la zone
+#define TILE_STATUS 860
+static void copy_ink(u16 to, u16 from, u16 ink)
+{
+    u32 t[8];
+    VDP_setAutoInc(2);
+    *((vu32 *) VDP_CTRL_PORT) = VDP_READ_VRAM_ADDR((u32) from << 5);
+    for (u16 i = 0; i < 8; i++) t[i] = *((vu32 *) VDP_DATA_PORT);
+    for (u16 i = 0; i < 8; i++) for (u16 k = 0; k < 32; k += 4) if (((t[i] >> k) & 15) == 15) t[i] ^= (u32) (15 ^ ink) << k;
+    VDP_loadTileData(t, to, 1, CPU);
+}
+void status_word(u8 status, u16 slot, u16 x, u16 y)
+{
+    static const char *const WORD[7] = { "silence", "blind", "poison", "confusion", "sleep", "paralyze", "petrify" };
+    const u16 *pal = scene ? pal_now + 48 : party_pal;
+    s16 i = 6, best = 999;
+    u16 ink = 12, t = TILE_STATUS + 9 * slot;
+    while (i >= 0 && !((status >> i) & 1)) i--;
+    if (i < 0) return;
+    for (u16 k = 1; k < 13; k++)
+    {
+        s16 r = pal[k] & 14, g = (pal[k] >> 4) & 14, b = (pal[k] >> 8) & 14, d = (14 - r) * 3 + g + b;
+        if (d < best) { best = d; ink = k; }
+    }
+    for (const char *s = WORD[i]; *s; s++, t++, x++) { copy_ink(t, TILE_FONT_INDEX + *s - 32, ink); ui_put(TILE_ATTR_FULL(PAL3, 1, 0, 0, t) + ui_dark, x, y); }
+}
+
 // Barre d'état : nom, niveau, vie et arme du héros et de son compagnon
 static void bar(bool force)
 {
     static u16 seen;
     u8 *c[2] = { HERO, HAS_MATE ? MATE : NULL };
     u16 sum = WEAPON + (PARTNER << 5) + (MATE[C_WEAPON] << 8), up = ui_lift;
-    for (u16 k = 0; k < 2; k++) if (c[k]) sum = sum * 5 + word_at(c[k] + C_HP) + word_at(c[k] + C_MAXHP) * 3 + c[k][C_LEVEL] + c[k][0x30] * 7;
+    for (u16 k = 0; k < 2; k++) if (c[k]) sum = sum * 5 + word_at(c[k] + C_HP) + word_at(c[k] + C_MAXHP) * 3 + c[k][C_LEVEL] + c[k][0x30] * 7 + c[k][C_STATUS] * 11;
     if (sum == seen && !force) return;
     seen = sum;
     s16 was = pane;
@@ -689,6 +720,7 @@ static void bar(bool force)
         ui_gauge(word_at(c[k] + C_HP), word_at(c[k] + C_MAXHP), x + 1, 26, 11);
         if (w >= 0x20 && w < 0x2F) ui_small(k, w, x + 16, 25);
         if (ammo_of(c[k], w)) box_num(*ammo_of(c[k], w), x + 13, 26, 2);
+        status_word(c[k][C_STATUS], k, x + 1, 27);
     }
     ui_lift = up;
     pane = was;
@@ -795,11 +827,24 @@ static void swap_blocks(u8 n)                   // 01:B743 : des blocs en rempla
     }
 }
 
+// Les lieux visibles : recalculés à l'arrivée, puis chaque fois que la carte change sous nos yeux
+static void find_places(void)
+{
+    if (g.area) return;
+    for (u16 i = 0; i < places; i++)
+    {
+        shown[i] = !place_data[i].flag || flag(place_data[i].flag);
+        // champs de bataille : une image tant qu'il reste des combats, une autre ensuite
+        if (i >= 0x11 && i < 0x39) shown[i] = (M(0xFD4 + (i - 0x11) % 20) != 0) == (i < 0x25);
+    }
+}
+
 static void redraw(bool shake)
 {
     VDP_waitVSync();
     camera(TRUE);
     if (shake) for (s16 i = 10; i >= 0; i--) { sprites(); frame(); VDP_setVerticalScroll(BG_A, cam_y + ((i & 1) ? i >> 1 : -(i >> 1))); }
+    find_places();
     tick();
 }
 
@@ -879,6 +924,8 @@ static void leave_to(s16 x, s16 y)
 
 static bool foe_beaten(u16 i) { return (g.beaten[g.area] >> i) & 1; }
 
+static bool emptied(const ObjData *d) { return d->type == OBJ_CHEST && (d->value < 0x1D ? !flag(0xA9 + d->value) : bit(A_BOXES, d->value)); }
+
 // all : tout replacer (arrivée) ; sinon n'ajouter et n'enlever que ce qui a changé (01:B0C8), comme une porte qui s'ouvre
 static void refresh_objects(bool all)
 {
@@ -893,7 +940,7 @@ static void refresh_objects(bool all)
         o->x = d->x; o->y = d->y; o->px = d->x << 4; o->py = d->y << 4;
         o->face = d->facing; o->layer = d->layer; o->solid = d->solid; o->person = d->person; o->push = d->push; o->top = d->top;
         o->type = d->type; o->gfx = d->gfx; o->flag = d->flag; o->value = d->value; o->pace = d->pace; o->roam = d->roam; o->left = 0; o->speed = d->speed; o->look = 0;
-        o->open = d->type == OBJ_CHEST && (d->value < 0x1D ? !flag(0xA9 + d->value) : bit(A_BOXES, d->value));
+        o->open = emptied(d);
         o->on = on != 0;
     }
 }
@@ -916,12 +963,14 @@ static void copy_tile(u16 to, u16 from, bool h, bool v)
     VDP_loadTileData(o, to, 1, CPU);
 }
 
+static s16 gold;                                // dans l'étiquette d'un champ de bataille : où est le numéro, en jaune
 static void put_label(u16 n, const char *s)
 {
-    u16 l = strlen(s), t = label[n].tile = n ? TILE_LABEL + 60 : TILE_LABEL;
+    bool wide = !n && !g.area;                                  // sur la carte du monde, une étiquette peut être plus longue
+    u16 l = strlen(s), t = label[n].tile = wide ? TILE_WIDE : n ? TILE_LABEL + 60 : TILE_LABEL;
     label[n].w = l ? l + 2 : 0;
     if (!l) return;
-    if (l > 18) l = 18;
+    if (l > (wide ? 26 : 18)) l = wide ? 26 : 18;
     label[n].w = (l + 2 + 3) & ~3;                              // par sprites de 4 tuiles de large : on centre le texte
     u16 pad = (label[n].w - 2 - l) >> 1;
     label[n].x = n ? SCREEN_W - 8 - (label[n].w << 3) : (SCREEN_W - (label[n].w << 3)) >> 1;
@@ -930,13 +979,15 @@ static void put_label(u16 n, const char *s)
         bool left = !c, right = c == label[n].w - 1;
         char ch = c > pad && c <= pad + l ? s[c - 1 - pad] : ' ';
         copy_tile(t++, TILE_UI + (left ? 0 : right ? 2 : 5), FALSE, FALSE);
-        copy_tile(t++, left || right ? TILE_UI + 4 : TILE_FONT_INDEX + ch - 32, right, FALSE);
+        if (gold && ch >= '0' && ch <= '9' && c - 1 - pad < gold + 2) copy_ink(t++, TILE_FONT_INDEX + ch - 32, 12);
+        else copy_tile(t++, left || right ? TILE_UI + 4 : TILE_FONT_INDEX + ch - 32, right, FALSE);
         copy_tile(t++, TILE_UI + (left ? 1 : right ? 3 : 5), FALSE, !left && !right);
     }
 }
 
 // Petites images à nous : flèches des chemins ouverts, ombre du saut
 #define TILE_MARK   (TILE_LABEL + 72)
+#define TILE_ARROW  (TILE_WIDE + 84)
 static void marks_load(void)
 {
     static const u32 T[4][8] = {
@@ -945,6 +996,9 @@ static void marks_load(void)
         { 0, 0, 0, 0x00DDDDDD, 0xDDDDDDDD, 0xDDDDDDDD, 0x00DDDDDD, 0 },
         { 0xDEEEEEED, 0xFDEEEEDF, 0xFFDEEDFF, 0xDFFDDFFD, 0x0DFFFFD0, 0x00DFFD00, 0x000DD000, 0 } };
     VDP_loadTileData(T[0], TILE_MARK, 4, CPU);
+    // les flèches de la carte : rouges et jaunes tour à tour si le chemin est ouvert, grises sinon (07:EE84, 03:A433)
+    static const u8 INK[3] = { 12, 4, 8 };
+    if (!g.area) for (u16 i = 0; i < 6; i++) copy_ink(TILE_ARROW + i, TILE_MARK + (i & 1), INK[i >> 1]);
     for (u16 i = 0; i < 16; i++) { VDP_fillTileData(i * 0x11, TILE_SOLID + i, 1, TRUE); VDP_fillTileData(0xDD, TILE_VEIL + i, 1, TRUE); }
     VDP_setAutoInc(2);
 }
@@ -980,9 +1034,17 @@ static void node_label(void)
 {
     if (hush) { put_label(0, ""); put_label(1, ""); return; }
     const NodeData *n = &node_data[NODE];
-    char s[24], t[4];
+    char s[32], t[4];
     put_label(1, "");
-    if (NODE <= 0x14) { strcpy(s, "Battlefield: "); uintToStr(M(0xFD3 + NODE), t, 1); strcat(s, t); put_label(0, s); }
+    if (NODE <= 0x14) 
+    {
+        u8 left = M(0xFD3 + NODE);
+        if (!left) { put_label(0, "Already cleaned out!"); return; }
+        strcpy(s, "Battlefield Round "); uintToStr(left, t, 1); if (left < 10) strcat(s, " "); strcat(s, t); strcat(s, " of 10");
+        gold = 18;
+        put_label(0, s);
+        gold = 0;
+    }
     else put_label(0, n->name);
 }
 
@@ -1205,12 +1267,7 @@ void draw_area(void)
     {
         place_tile = t;
         VDP_loadTileData(place_gfx, t, place_blocks << 2, DMA);
-        for (u16 i = 0; i < places; i++)
-        {
-            shown[i] = !place_data[i].flag || flag(place_data[i].flag);
-            // champs de bataille : une image tant qu'il reste des combats, une autre ensuite
-            if (i >= 0x11 && i < 0x39) shown[i] = (M(0xFD4 + (i - 0x11) % 20) != 0) == (i < 0x25);
-        }
+        find_places();
     }
     VDP_setAutoInc(2);
     if (area->back == 1)
@@ -1623,6 +1680,7 @@ static void appear(u16 i)                       // 463x : à sa place d'origine
 {
     const ObjData *od = obj_data + area->obj + i;
     obj[i].x = od->x; obj[i].y = od->y; obj[i].px = od->x << 4; obj[i].py = od->y << 4; obj[i].on = 1;
+    obj[i].open = emptied(od);                  // un coffre laissé par un boss vient d'être rempli : il doit se montrer fermé
 }
 
 // Les personnages from à from + n s'effacent ligne par ligne ; sway : le Dark King tremble
@@ -1966,11 +2024,7 @@ void do_action(u16 w)
                 break;
             case 0x46:
                 if (n < 3) o->speed = n;
-                if (n == 3 || n == 5)           // apparaît à sa place d'origine
-                {
-                    const ObjData *od = obj_data + area->obj + (v & 15);
-                    o->x = od->x; o->y = od->y; o->px = od->x << 4; o->py = od->y << 4; o->on = 1;
-                }
+                if (n == 3 || n == 5) appear(v & 15);          // à sa place d'origine
                 if (n == 4 || n == 6) { o->on = 0; if (o->type == OBJ_BATTLE) g.beaten[g.area] |= 1UL << (v & 15); }
                 if (n == 7) obj_look(o, 8);     // les bras levés, jusqu'au geste suivant
                 if (n == 8) o->on = 1;          // revient, après avoir été caché (01:BF01, BF1D)
@@ -2121,7 +2175,7 @@ void do_action(u16 w)
         case 0x27: sfx(v); break;
         case 0x29:
             NODE = v;
-            if (!g.area) { hx = node_data[NODE].x; hy = node_data[NODE].y; px = hx << 4; py = hy << 4; node_label(); }
+            if (!g.area) { facing = DOWN; hx = node_data[NODE].x; hy = node_data[NODE].y; px = hx << 4; py = hy << 4; node_label(); }
             break;
         case 0x2A: changes(v); redraw(TRUE); break;
         case 0x2B: swap_blocks(v); redraw(TRUE); break;
@@ -2443,12 +2497,13 @@ static void walk(void)
 static void battlefield(void)
 {
     u8 *left = &M(0xFD3 + NODE);
-    if (!*left) { message("All quiet here."); node_label(); return; }
+    if (!*left) return;
     u8 b = field_back[NODE - 1];                // décor, et drapeau qui le change (01:F437)
     bool won = battle(NODE - 1, (b >> 3) + ((b & 7) && flag(b & 7) ? 8 : 0));
     draw_area();
     if (won && !--*left)
     {
+        find_places();
         u16 r = node_data[NODE].go, v = r & 0x3FFF;
         char s[32], t[8];
         if ((r >> 14) == 1) { verb = 3; give(r, 0); }
@@ -2486,7 +2541,10 @@ static void walk_world(void)
     label[0].w = 0;
     while (*p) { hero_step((*p >> 5) & 3, (*p >> 5) & 3, *p & 31, WORLD_SPEED); p++; }
     NODE = to;
+    facing = DOWN;                              // à l'arrivée, il se tourne vers nous
     px = (hx = node_data[to].x) << 4; py = (hy = node_data[to].y) << 4;
+    // tant que le volcan n'a pas débordé, la terre gronde autour de Fireburg (01:F497)
+    if (((to >= 0x0C && to < 0x12) || (to >= 0x26 && to < 0x2B)) && !flag(3)) { sfx(0x0B); quake(); }
     node_label();
 }
 

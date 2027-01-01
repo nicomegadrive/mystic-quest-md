@@ -60,6 +60,7 @@ static void panel(const char *name, const u8 *c, u16 x, u16 y)
         ui_tile(UI_WHITE + 4 * i, 4, x + 2, y + 6 + i);
         box_num(c[C_MP + i], x + 9, y + 6 + i, 2); box_text("/", x + 11, y + 6 + i); box_num(c[C_MAXMP + i], x + 12, y + 6 + i, 2);
     }
+    status_word(c[C_STATUS], x != 0, x + 2, y + 9);
 }
 
 static void panels(void)

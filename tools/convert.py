@@ -205,11 +205,16 @@ def with_black(w, limit):
     return slots, at
 
 
+def treasure(o):
+    """un grand coffre doit rester rouge : sans lui l'histoire ne continue pas, il ne faut pas le prendre pour un coffre vide"""
+    return 3 if o.type == 2 and o.sprite == 36 else 1
+
+
 def sprite_palette(rom, spr, objs, hero, glow=(), mixes=()):
     """couleurs du héros et des objets de la zone -> 12 couleurs + 3 pour le texte"""
     use = collections.Counter()
     kinds = {(o.sprite, o.motion, o.pal): o for o in objs}.values()     # chaque sorte de personnage compte une fois et demie au plus
-    for px, p, w in [(hero, 7, 3)] + [(spr.object(o), o.pal, 1) for o in kinds]:
+    for px, p, w in [(hero, 7, 3)] + [(spr.object(o), o.pal, treasure(o)) for o in kinds]:
         for c, n in zip(*np.unique(px, return_counts=True)):
             if c: use[p, int(c)] += int(n) * w
     keys = sorted(use)
@@ -254,7 +259,7 @@ def lend(spr, objs, hero, bgw, spare, moving, apart):
     kinds = {(o.sprite, o.motion, o.pal): o for o in objs}
     use = collections.defaultdict(lambda: np.full(8, 2.0))
     for o in kinds.values():
-        for f in ([(f, 0) for f in range(4)] if o.motion < 5 else [()]): use[o.pal] += np.bincount(spr.object(o, *f).ravel(), minlength=8)[:8] / (4 if o.motion < 5 else 1)
+        for f in ([(f, 0) for f in range(4)] if o.motion < 5 else [()]): use[o.pal] += np.bincount(spr.object(o, *f).ravel(), minlength=8)[:8] * treasure(o) / (4 if o.motion < 5 else 1)
     use[7] = use[7] + np.bincount(hero.ravel(), minlength=8)[:8]
     for u in use.values(): u[0] = 0
     pals = sorted(p for p in use if p != 7)
